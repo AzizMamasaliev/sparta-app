@@ -213,7 +213,9 @@ async function onRefunded(msg: Update) {
 // Churn survey answers (buttons sent by cron when a subscription ends)
 // ---------------------------------------------------------------------
 async function onChurnAnswer(q: Update) {
-  const [, reason, subId] = String(q.data).split(":");
+  const [, reason, ref] = String(q.data).split(":");
+  const inactive = ref === "inactive";
+  const subId = inactive ? null : ref;
   await tg("answerCallbackQuery", { callback_query_id: q.id }).catch(() => {});
   if (!CHURN_LABELS[reason]) return;
   const { user } = await upsertTgUser(q.from);
@@ -227,6 +229,7 @@ async function onChurnAnswer(q: Update) {
       partner_id: user.partner_id,
       subscription_id: sub?.id ?? null,
       was_trial: sub?.provider === "promo",
+      context: inactive ? "inactive" : sub?.provider === "promo" ? "trial" : "subscription",
       reason,
     });
     await track(user, "churn_answer", { reason });
