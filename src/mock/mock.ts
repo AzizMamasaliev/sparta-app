@@ -166,7 +166,7 @@ function route(method: string, path: string, h: H) {
 }
 
 route("GET", "/me", () => ({
-  user: st.user, profile: st.profile, stats: st.stats, premium: premium(), premium_until: st.premiumUntil,
+  user: { ...st.user, is_admin: new URLSearchParams(location.search).has("admin") }, profile: st.profile, stats: st.stats, premium: premium(), premium_until: st.premiumUntil,
   active_program: st.up ? { ...st.up, programs: programs.find((p) => p.id === st.up.program_id) } : null,
 }));
 route("POST", "/lang", ({ body }) => ((st.user.lang = body.lang), { ok: true }));
@@ -362,6 +362,72 @@ route("POST", "/squads", ({ body }) => {
 });
 route("PATCH", "/ext/name", ({ body }) => (st.profile && (st.profile.display_name = body.display_name), { ok: true }));
 route("POST", "/settings/notify", () => ({ ok: true }));
+
+// ---------- analytics & owner admin panel (demo data) ----------
+const fb: Any[] = [
+  { id: 3, kind: "inconvenience", rating: 4, text: "Не нашёл, где поменять время напоминания", status: "new", created_at: new Date(Date.now() - 3600e3).toISOString(), users: { first_name: "Бахадыр", username: "bahadir" }, screen: "profile" },
+  { id: 2, kind: "idea", rating: 5, text: "Добавьте программу для бега и растяжку после тренировки", status: "new", created_at: new Date(Date.now() - 86400e3).toISOString(), users: { first_name: "Нилуфар" }, screen: "profile" },
+  { id: 1, kind: "bug", rating: 3, text: "Таймер отдыха иногда не вибрирует", status: "in_progress", created_at: new Date(Date.now() - 3 * 86400e3).toISOString(), users: { first_name: "Sardor" }, screen: "player" },
+];
+route("POST", "/events", () => ({ ok: true }));
+route("POST", "/client-error", () => ({ ok: true }));
+route("POST", "/feedback", ({ body }) => (fb.unshift({ id: fb.length + 1, ...body, status: "new", created_at: new Date().toISOString(), users: { first_name: st.user.first_name } }), { ok: true }));
+route("GET", "/admin/overview", ({ query }) => {
+  const days = Number(query.get("days") ?? 7), k = Math.max(1, days / 7);
+  const daily = Array.from({ length: Math.min(days, 60) }, (_, i) => {
+    const d = new Date(Date.now() - (Math.min(days, 60) - 1 - i) * 86400e3);
+    return { day: d.toISOString().slice(0, 10), new: 8 + ((i * 7) % 11), active: 40 + ((i * 13) % 25), paid: i % 3 };
+  });
+  return {
+    days,
+    totals: { users: 1248, onboarded: 1012, premium_now: 186, paid_ever: 241, active_1d: 214, active_7d: 538, active_30d: 811, inactive_14d: 397, blocked_bot: 64, avg_age: 26.4, male: 712, female: 300, lang_uz: 803, lang_ru: 445 },
+    goals: { lose: 431, tone: 262, gain: 188, strength: 81, health: 50 },
+    ages: { "<18": 54, "18-24": 368, "25-34": 412, "35-44": 139, "45+": 39 },
+    period: { new_users: Math.round(84 * k), onboarded: Math.round(67 * k), workouts: Math.round(912 * k), trainers: Math.round(301 * k), food_logs: Math.round(1430 * k), paywall_views: Math.round(122 * k), trials: Math.round(31 * k), payments: Math.round(19 * k), revenue_stars: Math.round(3800 * k), revenue_uzs: 0, churned: Math.round(7 * k), feedback: Math.round(5 * k), errors: Math.round(2 * k) },
+    daily,
+    funnel: { started: Math.round(84 * k), onboarded: Math.round(67 * k), first_workout: Math.round(41 * k), paywall: Math.round(29 * k), paid: Math.round(9 * k) },
+    sources: [
+      { source: "ALISHER", channel: "reels", users: Math.round(31 * k), onboarded: Math.round(27 * k), active_7d: Math.round(22 * k), paid: Math.round(5 * k) },
+      { source: "organic", channel: "—", users: Math.round(24 * k), onboarded: Math.round(17 * k), active_7d: Math.round(11 * k), paid: Math.round(2 * k) },
+      { source: "MADINA", channel: "stories", users: Math.round(17 * k), onboarded: Math.round(13 * k), active_7d: Math.round(9 * k), paid: Math.round(2 * k) },
+      { source: "referral", channel: "friend", users: Math.round(8 * k), onboarded: Math.round(7 * k), active_7d: Math.round(6 * k), paid: Math.round(1 * k) },
+      { source: "own", channel: "gym", users: Math.round(4 * k), onboarded: Math.round(3 * k), active_7d: Math.round(2 * k), paid: 0 },
+    ],
+    trainers: [
+      { id: "t1", name: "Алишер Каримов", code: "ALISHER", share_pct: 70, users: 412, active_7d: 233, premium_now: 71, revenue_stars: 14200, revenue_uzs: 0, churned: 9 },
+      { id: "t2", name: "Мадина Юсупова", code: "MADINA", share_pct: 60, users: 268, active_7d: 120, premium_now: 38, revenue_stars: 7600, revenue_uzs: 0, churned: 6 },
+      { id: "t3", name: "Сардор (зал Lemonfit)", code: "SARDOR", share_pct: 50, users: 57, active_7d: 19, premium_now: 4, revenue_stars: 800, revenue_uzs: 0, churned: 2 },
+    ],
+    feedback: { new: fb.filter((f) => f.status === "new").length, in_progress: 1 },
+    churn: { price: 4, no_time: 3, payment_access: 1, other: 1 },
+  };
+});
+route("GET", "/admin/users", ({ query }) => {
+  const names = [["Бахадыр", "bahadir", "lose", 1996, "ALISHER", "trial"], ["Нилуфар", null, "tone", 2001, "MADINA", "active"], ["Sardor", "sardor_fit", "gain", 1999, null, null], ["Aziz", "aziz", "lose", 1999, "ALISHER", null], ["Камола", null, "health", 1990, null, null]];
+  const filter = query.get("filter");
+  return { users: names.map(([n, u, g, y, src, pr], i) => ({
+    id: "mu" + i, tg_id: 100 + i, first_name: n, username: u, lang: i % 2 ? "ru" : "uz", created_at: new Date(Date.now() - (i + 2) * 5 * 86400e3).toISOString(),
+    last_seen_at: new Date(Date.now() - i * i * 3 * 86400e3 - 3600e3).toISOString(), blocked_bot: false, first_source: src, first_channel: src ? "reels" : null,
+    partners: src ? { name: src === "ALISHER" ? "Алишер Каримов" : "Мадина Юсупова", code: src } : null,
+    profiles: { goal: g, birth_year: y, onboarding_done_at: i === 4 ? null : "x" }, premium: pr,
+  })).filter((r) => filter === "premium" ? r.premium : filter === "free" ? !r.premium : true) };
+});
+route("GET", "/admin/users/:id", () => ({
+  user: { id: "mu0", tg_id: 100, first_name: "Бахадыр", username: "bahadir", lang: "ru", created_at: new Date(Date.now() - 10 * 86400e3).toISOString(), last_seen_at: new Date().toISOString(), first_source: "ALISHER", first_channel: "reels", partners: { name: "Алишер Каримов", code: "ALISHER" }, profiles: { sex: "male", birth_year: 1996, goal: "lose", weight_kg: 88, height_cm: 178, days_per_week: 3 } },
+  subscriptions: [{ id: "s1", status: "trial", provider: "promo", current_period_end: new Date(Date.now() + 2 * 86400e3).toISOString() }],
+  payments: [], workouts: 6, churn: [], feedback: [fb[0]],
+  events: ["paywall_view", "workout_done", "food_log", "workout_start", "app_open", "onboarding_done", "signup"].map((kind, i) => ({ kind, created_at: new Date(Date.now() - i * 7200e3).toISOString() })),
+}));
+route("GET", "/admin/feedback", ({ query }) => ({ items: fb.filter((f) => !query.get("status") || query.get("status") === "all" || f.status === query.get("status")) }));
+route("PATCH", "/admin/feedback/:id", ({ params, body }) => (fb.forEach((f) => String(f.id) === params.id && (f.status = body.status)), { ok: true }));
+route("GET", "/admin/churn", () => ({ items: [
+  { id: 1, reason: "price", comment: "Пока дорого, вернусь после зарплаты", was_trial: true, created_at: new Date(Date.now() - 86400e3).toISOString(), users: { first_name: "Jasur" } },
+  { id: 2, reason: "no_time", comment: null, was_trial: false, created_at: new Date(Date.now() - 2 * 86400e3).toISOString(), users: { first_name: "Камола" }, partners: { name: "Мадина Юсупова" } },
+  { id: 3, reason: "payment_access", comment: "Не получилось оплатить звёздами", was_trial: true, created_at: new Date(Date.now() - 4 * 86400e3).toISOString(), users: { first_name: "Otabek" } },
+] }));
+route("GET", "/admin/errors", () => ({ items: [] }));
+route("POST", "/admin/trainers", ({ body }) => ({ partner: body, links: ["reels", "stories", "bio", "gym"].map((ch) => ({ channel: ch, url: `https://t.me/Spartafit_bot?start=tr_${String(body.code).toUpperCase()}_${ch}` })) }));
+route("POST", "/admin/grant", () => ({ premium_until: new Date(Date.now() + 30 * 86400e3).toISOString() }));
 
 export async function mockApi(method: string, path: string, body: unknown) {
   await new Promise((r) => setTimeout(r, 120));

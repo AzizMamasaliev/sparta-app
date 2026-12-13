@@ -1,0 +1,16 @@
+# Minimal config for `supabase` CLI. Run `supabase link --project-ref <ref>` once.
+project_id = "sparta"
+
+# Our functions authenticate with Telegram initData / webhook secrets / cron secret,
+# not with Supabase JWT.
+[functions.api]
+verify_jwt = false
+
+[functions.bot]
+verify_jwt = false
+
+[functions.cron]
+verify_jwt = false
+
+[functions.ext]
+verify_jwt = false

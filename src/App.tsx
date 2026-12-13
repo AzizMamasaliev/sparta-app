@@ -13,6 +13,8 @@ import Player from "./screens/Player";
 import Food from "./screens/Food";
 import Progress from "./screens/Progress";
 import Profile, { EditProfile, Paywall, Squads } from "./screens/Profile";
+import Admin, { AdminUser } from "./screens/Admin";
+import { api } from "./api";
 
 const TABS: [Tab, string, Parameters<typeof t>[0]][] = [
   ["today", "today", "tab_today"], ["train", "train", "tab_train"], ["food", "food", "tab_food"],
@@ -39,6 +41,29 @@ export default function App() {
     }
   }, [me?.profile?.onboarding_done_at]);
 
+  // Activity + client errors for the owner dashboard (fire-and-forget)
+  useEffect(() => {
+    if (!me?.user?.id || sessionStorage.getItem("sp_open")) return;
+    sessionStorage.setItem("sp_open", "1");
+    api("POST", "/events", { kind: "app_open", props: { start: startParam ?? null } }).catch(() => {});
+  }, [me?.user?.id]);
+  useEffect(() => {
+    let sent = 0;
+    const report = (message: string, stack?: string) => {
+      if (sent++ > 3) return;
+      api("POST", "/client-error", { message, stack, path: location.hash, ua: navigator.userAgent }).catch(() => {});
+    };
+    const onErr = (e: ErrorEvent) => report(String(e.message), e.error?.stack);
+    const onRej = (e: PromiseRejectionEvent) => {
+      const r: any = e.reason;
+      if (r?.status && r.status < 500) return; // expected API answers (402, 409 …)
+      report(String(r?.message ?? r), r?.stack);
+    };
+    addEventListener("error", onErr);
+    addEventListener("unhandledrejection", onRej);
+    return () => (removeEventListener("error", onErr), removeEventListener("unhandledrejection", onRej));
+  }, []);
+
   useEffect(() => {
     setBack(stack.length ? () => back() : null);
     window.scrollTo(0, 0);
@@ -61,6 +86,8 @@ export default function App() {
       case "paywall": screen = <Paywall from={top.from} />; break;
       case "editProfile": screen = <EditProfile />; break;
       case "squads": screen = <Squads />; break;
+      case "admin": screen = <Admin />; break;
+      case "adminUser": screen = <AdminUser key={top.id} id={top.id} />; break;
     }
   } else {
     screen = {
@@ -68,7 +95,7 @@ export default function App() {
       progress: <Progress me={me} />, profile: <Profile me={me} />,
     }[tab];
   }
-  const hideTabs = top && ["player", "paywall", "exercise", "program", "editProfile"].includes(top.name);
+  const hideTabs = top && ["player", "paywall", "exercise", "program", "editProfile", "admin", "adminUser"].includes(top.name);
 
   return (
     <div className="app">
