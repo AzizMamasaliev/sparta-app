@@ -13,7 +13,7 @@ import Player from "./screens/Player";
 import Food from "./screens/Food";
 import Progress from "./screens/Progress";
 import Profile, { EditProfile, Paywall, Squads } from "./screens/Profile";
-import Admin, { AdminUser } from "./screens/Admin";
+import Admin, { AdminPartner, AdminUser, AdminUsersOf } from "./screens/Admin";
 import { api } from "./api";
 
 const TABS: [Tab, string, Parameters<typeof t>[0]][] = [
@@ -88,6 +88,8 @@ export default function App() {
       case "squads": screen = <Squads />; break;
       case "admin": screen = <Admin />; break;
       case "adminUser": screen = <AdminUser key={top.id} id={top.id} />; break;
+      case "adminPartner": screen = <AdminPartner key={top.id} id={top.id} />; break;
+      case "adminUsersOf": screen = <AdminUsersOf key={top.id} id={top.id} title={top.title} />; break;
     }
   } else {
     screen = {
@@ -95,7 +97,7 @@ export default function App() {
       progress: <Progress me={me} />, profile: <Profile me={me} />,
     }[tab];
   }
-  const hideTabs = top && ["player", "paywall", "exercise", "program", "editProfile", "admin", "adminUser"].includes(top.name);
+  const hideTabs = top && ["player", "paywall", "exercise", "program", "editProfile", "admin", "adminUser", "adminPartner", "adminUsersOf"].includes(top.name);
 
   return (
     <div className="app">
