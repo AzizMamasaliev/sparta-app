@@ -84,6 +84,7 @@ export default function Profile({ me }: { me: any }) {
         {item("ticket", t("promo"), () => setPromo(true))}
         {item("edit", t("fb_title"), () => setFb(true), t("fb_hint"))}
         {item("chat", t("support"), () => openTgLink(`https://t.me/${BOT}`))}
+        {me?.partner && item("users", lang === "ru" ? "Кабинет партнёра" : "Hamkor kabineti", () => go({ name: "partner" }), lang === "ru" ? "Ваши клиенты, статистика и доход" : "Mijozlar, statistika va daromad")}
         {me?.user?.is_admin && item("bolt", "Админ-панель", () => go({ name: "admin" }), "Статистика, люди, источники, отзывы")}
       </div>
 

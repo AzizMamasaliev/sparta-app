@@ -166,7 +166,8 @@ function route(method: string, path: string, h: H) {
 }
 
 route("GET", "/me", () => ({
-  user: { ...st.user, is_admin: new URLSearchParams(location.search).has("admin") }, profile: st.profile, stats: st.stats, premium: premium(), premium_until: st.premiumUntil,
+  user: { ...st.user, is_admin: new URLSearchParams(location.search).has("admin") },
+  partner: new URLSearchParams(location.search).has("partner") ? { id: "t1", name: "Алишер Каримов", code: "ALISHER" } : null, profile: st.profile, stats: st.stats, premium: premium(), premium_until: st.premiumUntil,
   active_program: st.up ? { ...st.up, programs: programs.find((p) => p.id === st.up.program_id) } : null,
 }));
 route("POST", "/lang", ({ body }) => ((st.user.lang = body.lang), { ok: true }));
@@ -439,6 +440,12 @@ route("GET", "/admin/partners/:id", () => ({
   links: ["reels", "stories", "bio", "gym"].map((ch) => ({ channel: ch, url: `https://t.me/Spartafit_bot?start=tr_ALISHER_${ch}` })),
 }));
 route("PATCH", "/admin/partners/:id", () => ({ ok: true }));
+route("POST", "/admin/partners/:id/invite", () => ({ url: "https://t.me/Spartafit_bot?start=pc_demo" }));
+route("GET", "/partner/overview", (a) => R.find((r) => r[0] === "GET" && r[1].test("/admin/partners/t1"))![3]({ ...a, params: { id: "t1" } }));
+route("GET", "/partner/clients", () => ({ clients: ["Бахадыр", "Нилуфар", "Sardor", "Jasur", "Камола"].map((n, i) => ({
+  id: "c" + i, first_name: n, created_at: new Date(Date.now() - (i + 3) * 86400e3).toISOString(), last_seen_at: new Date(Date.now() - i * i * 2 * 86400e3).toISOString(),
+  channel: i % 2 ? "stories" : "reels", goal: ["lose", "tone", "gain", "lose", "health"][i], onboarded: i !== 4, premium: i < 2 ? "active" : null, workouts_30d: 12 - i * 3 > 0 ? 12 - i * 3 : 0,
+})) }));
 route("POST", "/admin/users/:id/message", () => ({ ok: true }));
 route("POST", "/admin/grant", () => ({ premium_until: new Date(Date.now() + 30 * 86400e3).toISOString() }));
 

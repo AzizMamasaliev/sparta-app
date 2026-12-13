@@ -689,6 +689,19 @@ export function AdminPartner({ id }: { id: string }) {
               ))}
             </div>
           </Section>
+          <Section title="Кабинет партнёра">
+            <p className="small muted mb8">{p.user_id ? `✅ Партнёр подключён${p.linked_at ? " " + dt(p.linked_at) : ""}. Он видит своих клиентов и доход в приложении: Профиль → «Кабинет партнёра».` : "Партнёр ещё не подключён. Отправьте ему одноразовую ссылку — после перехода по ней в его профиле появится «Кабинет партнёра»."}</p>
+            <button className="btn dark sm" onClick={async () => {
+              try {
+                const r = await api<Any>("POST", `/admin/partners/${id}/invite`);
+                navigator.clipboard?.writeText(r.url);
+                haptic.ok();
+                toast("Ссылка-приглашение скопирована — отправьте её партнёру");
+              } catch {
+                toast("Не получилось создать ссылку");
+              }
+            }}>{p.user_id ? "Новая ссылка (сменить аккаунт)" : "Пригласить в кабинет"}</button>
+          </Section>
           <Section title="Настройки">
             <div className="chips">
               {TIERS.map(([tid, l, s]) => <button key={tid} className={"chip" + (p.share_pct === s ? " on" : "")} onClick={() => patch({ tier: tid, share_pct: s }, `Доля: ${s}%`)}>{l} · {s}%</button>)}

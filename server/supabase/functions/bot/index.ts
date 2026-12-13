@@ -42,6 +42,18 @@ async function mainMenu(lang: Lang, startapp?: string) {
 async function onStart(msg: Update, param: string | undefined) {
   const { user, isNew } = await upsertTgUser(msg.from, param);
   if (!isNew) await track(user, "bot_start", { start: param ?? null });
+  if (param?.startsWith("pc_")) {
+    // One-time invite: link this Telegram account to a partner record (trainer cabinet)
+    const p = (await db().from("partners").update({ user_id: user.id, invite_token: null, linked_at: new Date().toISOString() })
+      .eq("invite_token", param.slice(3)).select("name").maybeSingle()).data;
+    const ru = user.lang === "ru";
+    await send(msg.chat.id, p
+      ? (ru ? `✅ ${p.name}, Вы подключены как партнёр SPARTA.\nОткройте приложение → Профиль → «Кабинет партнёра»: там Ваши клиенты, статистика и доход.`
+        : `✅ ${p.name}, siz SPARTA hamkori sifatida ulandingiz.\nIlovani oching → Profil → «Hamkor kabineti»: mijozlaringiz, statistika va daromad.`)
+      : (ru ? "Ссылка уже использована или устарела. Попросите новую у команды SPARTA." : "Havola eskirgan. SPARTA jamoasidan yangisini soʻrang."),
+      { reply_markup: await openAppButton(t("open_app", user.lang)) });
+    return;
+  }
   let startapp: string | undefined;
   if (param?.startsWith("sq_")) {
     // Join squad right away, then open the squad screen
