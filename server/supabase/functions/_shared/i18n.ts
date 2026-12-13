@@ -105,6 +105,10 @@ const T: Dict = {
     uz: "{name}, bepul sinov muddati tugadi. Nima sababdan Premium olmadingiz? Javobingiz biz uchun juda muhim 🙏",
     ru: "{name}, бесплатный пробный период закончился. Что помешало оформить Premium? Ваш ответ очень важен для нас 🙏",
   },
+  inactive_q: {
+    uz: "{name}, sizni 2 haftadan beri SPARTA’da koʻrmadik 🙂 Nima xalaqit berdi? Bir tugmani bosing — bu ilovani yaxshilashga yordam beradi 🙏",
+    ru: "{name}, Вас не было в SPARTA уже 2 недели 🙂 Что помешало? Нажмите одну кнопку — это поможет нам стать лучше 🙏",
+  },
   churn_thanks: { uz: "Rahmat! Albatta inobatga olamiz 💪", ru: "Спасибо! Обязательно учтём 💪" },
   churn_ask_comment: {
     uz: "Rahmat! Iltimos, bir-ikki soʻz bilan yozing — nima yoqmadi yoki nima yetishmadi?",

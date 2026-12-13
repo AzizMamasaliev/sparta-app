@@ -491,7 +491,7 @@ function Churn() {
           <div key={c.id} className="card tight">
             <div className="row between"><b>{CHURN[c.reason] ?? c.reason}</b><span className="xs dim">{dt(c.created_at)}</span></div>
             {c.comment && <p className="small mt4">«{c.comment}»</p>}
-            <div className="xs muted mt4">{c.users?.first_name ?? "—"}{c.users?.username ? ` @${c.users.username}` : ""}{c.was_trial ? " · после пробного" : ""}{c.partners?.name ? ` · тренер ${c.partners.name}` : ""}</div>
+            <div className="xs muted mt4">{c.users?.first_name ?? "—"}{c.users?.username ? ` @${c.users.username}` : ""}{c.context === "inactive" ? " · перестал заходить" : c.was_trial ? " · после пробного" : " · после подписки"}{c.partners?.name ? ` · тренер ${c.partners.name}` : ""}</div>
           </div>
         ))}
       </div>

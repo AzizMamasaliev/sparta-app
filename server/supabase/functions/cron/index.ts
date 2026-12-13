@@ -116,6 +116,39 @@ async function hourly() {
       ) streaks++;
     }
   }
+  // 3b) 19:00 — ask users who disappeared 14+ days ago what stopped them (once per 60 days)
+  let inactive = 0;
+  if (hour === 19) {
+    const since60 = new Date(Date.now() - 60 * 86400_000).toISOString();
+    const cand = (await sb.from("users").select("id, tg_id, first_name, lang, partner_id")
+      .lt("last_seen_at", new Date(Date.now() - 14 * 86400_000).toISOString()).gt("last_seen_at", since60)
+      .eq("blocked_bot", false).limit(200)).data ?? [];
+    const asked = cand.length
+      ? new Set(((await sb.from("notification_log").select("user_id").eq("kind", "inactive_survey")
+        .in("user_id", cand.map((u: Row) => u.id)).gt("created_at", since60)).data ?? []).map((r: Row) => r.user_id))
+      : new Set();
+    const L: [string, string, string][] = [
+      ["no_time", "Vaqt yoʻq", "Нет времени"],
+      ["no_result", "Natija boʻlmadi", "Нет результата"],
+      ["bug", "Ilovada muammo", "Что-то не работало"],
+      ["trainer", "Murabbiy / dastur yoqmadi", "Не подошла программа / тренер"],
+      ["other_app", "Boshqa ilova", "Другое приложение"],
+      ["other", "Boshqa sabab", "Другое"],
+    ];
+    for (const u of cand) {
+      if (asked.has(u.id)) continue;
+      const ru = u.lang === "ru";
+      const rows = [];
+      for (let i = 0; i < L.length; i += 2) {
+        rows.push(L.slice(i, i + 2).map(([k, uz, r]) => ({ text: ru ? r : uz, callback_data: `churn:${k}:inactive` })));
+      }
+      if (await notifyOnce(u, "inactive_survey", t("inactive_q", u.lang, { name: u.first_name ?? "" }), { inline_keyboard: rows })) {
+        inactive++;
+        await track(u, "inactive_survey");
+      }
+    }
+  }
+
   // 4) Owner digest at 09:00 Tashkent
   let digest = 0;
   if (hour === 9) {
@@ -133,7 +166,7 @@ async function hourly() {
       }
     }
   }
-  return { expired, surveys, reminders, trials, streaks, digest };
+  return { expired, surveys, inactive, reminders, trials, streaks, digest };
 }
 
 async function weekly() {
