@@ -394,9 +394,9 @@ route("GET", "/admin/overview", ({ query }) => {
       { source: "own", channel: "gym", users: Math.round(4 * k), onboarded: Math.round(3 * k), active_7d: Math.round(2 * k), paid: 0 },
     ],
     trainers: [
-      { id: "t1", name: "Алишер Каримов", code: "ALISHER", share_pct: 70, users: 412, active_7d: 233, premium_now: 71, revenue_stars: 14200, revenue_uzs: 0, churned: 9 },
-      { id: "t2", name: "Мадина Юсупова", code: "MADINA", share_pct: 60, users: 268, active_7d: 120, premium_now: 38, revenue_stars: 7600, revenue_uzs: 0, churned: 6 },
-      { id: "t3", name: "Сардор (зал Lemonfit)", code: "SARDOR", share_pct: 50, users: 57, active_7d: 19, premium_now: 4, revenue_stars: 800, revenue_uzs: 0, churned: 2 },
+      { id: "t1", kind: "blogger", is_active: true, name: "Алишер Каримов", code: "ALISHER", share_pct: 70, users: 412, active_7d: 233, premium_now: 71, revenue_stars: 14200, revenue_uzs: 0, churned: 9 },
+      { id: "t2", kind: "trainer", is_active: true, name: "Мадина Юсупова", code: "MADINA", share_pct: 60, users: 268, active_7d: 120, premium_now: 38, revenue_stars: 7600, revenue_uzs: 0, churned: 6 },
+      { id: "t3", kind: "gym", is_active: true, name: "Зал Lemonfit", code: "LEMONFIT", share_pct: 50, users: 57, active_7d: 19, premium_now: 4, revenue_stars: 800, revenue_uzs: 0, churned: 2 },
     ],
     feedback: { new: fb.filter((f) => f.status === "new").length, in_progress: 1 },
     churn: { price: 4, no_time: 3, payment_access: 1, other: 1 },
@@ -427,6 +427,19 @@ route("GET", "/admin/churn", () => ({ items: [
 ] }));
 route("GET", "/admin/errors", () => ({ items: [] }));
 route("POST", "/admin/trainers", ({ body }) => ({ partner: body, links: ["reels", "stories", "bio", "gym"].map((ch) => ({ channel: ch, url: `https://t.me/Spartafit_bot?start=tr_${String(body.code).toUpperCase()}_${ch}` })) }));
+route("GET", "/admin/partners/:id", () => ({
+  partner: { id: "t1", name: "Алишер Каримов", code: "ALISHER", kind: "blogger", tier: "big_blogger", share_pct: 70, is_active: true, instagram: "@alisher_fit", created_at: new Date(Date.now() - 40 * 86400e3).toISOString() },
+  totals: { users: 412, onboarded: 371, active_7d: 233, inactive_14d: 96, blocked: 12, premium_now: 71, paid_ever: 88, new_period: 143, workouts_period: 2210 },
+  money: { stars: 14200, uzs: 0, stars_period: 5200, uzs_period: 0, trainer_share_stars: 9940, trainer_share_uzs: 0, payments: 96 },
+  plans: { premium_month: 81, premium_year: 15 },
+  channels: [{ channel: "reels", users: 301, active_7d: 180, paid: 66 }, { channel: "stories", users: 87, active_7d: 41, paid: 17 }, { channel: "bio", users: 24, active_7d: 12, paid: 5 }],
+  churn: { price: 4, no_time: 3, trainer: 1 },
+  feedback: [{ id: 9, kind: "trainer", rating: 5, text: "Алишер — лучший, программы огонь", status: "new", created_at: new Date().toISOString() }],
+  daily: Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.now() - (29 - i) * 86400e3).toISOString().slice(0, 10), new: 2 + ((i * 5) % 9) })),
+  links: ["reels", "stories", "bio", "gym"].map((ch) => ({ channel: ch, url: `https://t.me/Spartafit_bot?start=tr_ALISHER_${ch}` })),
+}));
+route("PATCH", "/admin/partners/:id", () => ({ ok: true }));
+route("POST", "/admin/users/:id/message", () => ({ ok: true }));
 route("POST", "/admin/grant", () => ({ premium_until: new Date(Date.now() + 30 * 86400e3).toISOString() }));
 
 export async function mockApi(method: string, path: string, body: unknown) {

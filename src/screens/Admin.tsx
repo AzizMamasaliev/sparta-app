@@ -33,12 +33,20 @@ const EVENT: Record<string, string> = {
 };
 const TIERS: [string, string, number][] = [["gym_trainer", "Тренер из зала", 50], ["blogger", "Фитнес-блогер", 60], ["big_blogger", "Крупный блогер", 70], ["vip", "VIP", 80]];
 
-type TabId = "overview" | "users" | "sources" | "feedback" | "churn" | "errors";
-const TABS: [TabId, string][] = [["overview", "Обзор"], ["users", "Люди"], ["sources", "Источники"], ["feedback", "Отзывы"], ["churn", "Отказы"], ["errors", "Ошибки"]];
+type TabId = "overview" | "users" | "partners" | "sources" | "feedback" | "churn" | "errors";
+const TABS: [TabId, string][] = [["overview", "Обзор"], ["users", "Люди"], ["partners", "Партнёры"], ["sources", "Источники"], ["feedback", "Отзывы"], ["churn", "Отказы"], ["errors", "Ошибки"]];
+
+// Remember the tab and filters while the owner opens a user / partner card and comes back
+const st = { tab: "overview" as TabId, days: 7, filter: "all" };
 
 export default function Admin() {
-  const [tab, setTab] = useState<TabId>("overview");
-  const [days, setDays] = useState(7);
+  const [tab, setTabRaw] = useState<TabId>(st.tab);
+  const [days, setDaysRaw] = useState(st.days);
+  const [filter, setFilterRaw] = useState(st.filter);
+  const setTab = (v: TabId) => setTabRaw((st.tab = v));
+  const setDays = (v: number) => setDaysRaw((st.days = v));
+  const setFilter = (v: string) => setFilterRaw((st.filter = v));
+  const openUsers = (f: string) => (haptic.select(), setFilter(f), setTab("users"));
   return (
     <div className="screen">
       <TopBar title="Админ-панель" />
@@ -47,15 +55,16 @@ export default function Admin() {
           <button key={id} className={"chip" + (tab === id ? " on" : "")} onClick={() => (haptic.select(), setTab(id))}>{label}</button>
         ))}
       </div>
-      {(tab === "overview" || tab === "sources") && (
+      {(tab === "overview" || tab === "sources" || tab === "partners") && (
         <div className="seg mt12">
           {[1, 7, 30, 90].map((d) => (
             <button key={d} className={days === d ? "on" : ""} onClick={() => (haptic.select(), setDays(d))}>{d === 1 ? "Сутки" : `${d} дн.`}</button>
           ))}
         </div>
       )}
-      {tab === "overview" && <Overview days={days} />}
-      {tab === "users" && <Users />}
+      {tab === "overview" && <Overview days={days} openUsers={openUsers} />}
+      {tab === "users" && <Users filter={filter} setFilter={setFilter} days={days} />}
+      {tab === "partners" && <Partners days={days} />}
       {tab === "sources" && <Sources days={days} />}
       {tab === "feedback" && <Feedback />}
       {tab === "churn" && <Churn />}
@@ -68,8 +77,9 @@ function useOverview(days: number) {
   return useQuery<Any>(`/admin/overview?days=${days}`, 60_000);
 }
 
-function Kpi({ v, l, hint }: { v: unknown; l: string; hint?: string }) {
-  return <div className="kpi"><b>{typeof v === "number" ? nf(v) : String(v ?? "—")}</b><span>{l}{hint && <><br /><i className="dim">{hint}</i></>}</span></div>;
+function Kpi({ v, l, hint, onClick }: { v: unknown; l: string; hint?: string; onClick?: () => void }) {
+  const body = <><b>{typeof v === "number" ? nf(v) : String(v ?? "—")}</b><span>{l}{hint && <><br /><i className="dim">{hint}</i></>}{onClick && <span className="gold"> ›</span>}</span></>;
+  return onClick ? <button className="kpi" style={{ textAlign: "left" }} onClick={onClick}>{body}</button> : <div className="kpi">{body}</div>;
 }
 
 function Bars({ rows }: { rows: [string, number, string?][] }) {
@@ -86,7 +96,7 @@ function Bars({ rows }: { rows: [string, number, string?][] }) {
   );
 }
 
-function Overview({ days }: { days: number }) {
+function Overview({ days, openUsers }: { days: number; openUsers: (f: string) => void }) {
   const { data: o, error, refetch } = useOverview(days);
   if (error) return <div className="mt16"><ErrorBox onRetry={refetch} /></div>;
   if (!o) return <div className="mt16"><Loading /></div>;
@@ -97,18 +107,18 @@ function Overview({ days }: { days: number }) {
     <>
       <Section title="Пользователи сейчас">
         <div className="grid3">
-          <Kpi v={t.users} l="Всего" />
-          <Kpi v={t.active_7d} l="Активны 7 дн." hint={pct(t.active_7d, t.users)} />
-          <Kpi v={t.inactive_14d} l="Неактивны 14+ дн." />
-          <Kpi v={t.premium_now} l="Premium сейчас" />
-          <Kpi v={t.paid_ever} l="Платили" />
-          <Kpi v={t.blocked_bot} l="Блок бота" />
+          <Kpi v={t.users} l="Всего" onClick={() => openUsers("all")} />
+          <Kpi v={t.active_7d} l="Активны 7 дн." hint={pct(t.active_7d, t.users)} onClick={() => openUsers("active")} />
+          <Kpi v={t.inactive_14d} l="Неактивны 14+ дн." onClick={() => openUsers("inactive")} />
+          <Kpi v={t.premium_now} l="Premium сейчас" onClick={() => openUsers("premium")} />
+          <Kpi v={t.paid_ever} l="Платили" onClick={() => openUsers("paid")} />
+          <Kpi v={t.blocked_bot} l="Заблокировали бота" onClick={() => openUsers("blocked")} />
         </div>
       </Section>
 
       <Section title={days === 1 ? "За сутки" : `За ${days} дн.`}>
         <div className="grid3">
-          <Kpi v={p.new_users} l="Новые" />
+          <Kpi v={p.new_users} l="Новые" onClick={() => openUsers("new")} />
           <Kpi v={p.onboarded} l="Анкета" />
           <Kpi v={p.workouts} l="Тренировок" />
           <Kpi v={p.food_logs} l="Записей еды" />
@@ -167,13 +177,21 @@ function Overview({ days }: { days: number }) {
   );
 }
 
-const FILTERS: [string, string][] = [["all", "Все"], ["active", "Активные"], ["inactive", "Неактивные"], ["premium", "Premium"], ["free", "Free"]];
+const FILTERS: [string, string][] = [
+  ["all", "Все"], ["new", "Новые"], ["active", "Активные"], ["inactive", "Неактивные 14+ дн."], ["premium", "Premium"], ["paid", "Платили"],
+  ["free", "Free"], ["no_onboarding", "Без анкеты"], ["blocked", "Заблокировали бота"],
+];
+const FILTER_HINT: Record<string, string> = {
+  blocked: "Бот им писать не может. Связаться можно напрямую, если у человека есть @username.",
+  inactive: "Не заходили 14+ дней. Спросите через бота, что помешало, — это лучший источник улучшений.",
+  paid: "Платили хотя бы раз. Спросите, что нравится и что улучшить.",
+  no_onboarding: "Открыли бота, но не прошли анкету — потеряны на первом шаге.",
+};
 
-function Users() {
-  const [filter, setFilter] = useState("all");
+function Users({ filter, setFilter, days }: { filter: string; setFilter: (f: string) => void; days: number }) {
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
-  const { data, error, refetch } = useQuery<Any>(`/admin/users?filter=${filter}&q=${encodeURIComponent(query)}`, 30_000);
+  const { data, error, refetch } = useQuery<Any>(`/admin/users?filter=${filter}&days=${days}&q=${encodeURIComponent(query)}`, 30_000);
   const year = new Date().getFullYear();
   return (
     <>
@@ -185,6 +203,7 @@ function Users() {
       <div className="chips mt12">
         {FILTERS.map(([id, l]) => <button key={id} className={"chip" + (filter === id ? " on" : "")} onClick={() => setFilter(id)}>{l}</button>)}
       </div>
+      {FILTER_HINT[filter] && <p className="xs muted mt8">{FILTER_HINT[filter]}</p>}
       {error && <div className="mt16"><ErrorBox onRetry={refetch} /></div>}
       {!data && !error && <div className="mt16"><Loading h={64} n={5} /></div>}
       {data && (
@@ -215,9 +234,46 @@ function Users() {
   );
 }
 
+const TEMPLATES: [string, string][] = [
+  ["Почему ушли", "Здравствуйте! Это команда SPARTA. Вы давно не заходили — подскажите, пожалуйста, что помешало? Может, было неудобно, что-то не работало или не подошёл тренер? Ваш ответ очень поможет нам стать лучше 🙏"],
+  ["Что улучшить", "Здравствуйте! Это команда SPARTA. Спасибо, что тренируетесь с нами 💪 Подскажите, что Вам нравится в приложении и что стоит улучшить?"],
+  ["Почему не Premium", "Здравствуйте! Это команда SPARTA. Подскажите, пожалуйста, что помешало оформить Premium: цена, способ оплаты или чего-то не хватило?"],
+];
+
+function MessageSheet({ open, onClose, user }: { open: boolean; onClose: () => void; user: Any }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function send() {
+    setBusy(true);
+    try {
+      await api("POST", `/admin/users/${user.id}/message`, { text });
+      haptic.ok();
+      toast("Сообщение отправлено от имени бота");
+      setText("");
+      onClose();
+    } catch (e: Any) {
+      toast(e?.code === "blocked" ? "Пользователь заблокировал бота — сообщение не дошло" : "Не получилось отправить");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Sheet open={open} onClose={onClose}>
+      <h2>Сообщение от бота</h2>
+      <p className="small muted mt8">Придёт пользователю от @Spartafit_bot. Ответ попадёт в поддержку.</p>
+      <div className="chips mt12" style={{ flexWrap: "wrap" }}>
+        {TEMPLATES.map(([l, tx]) => <button key={l} className="chip" onClick={() => setText(tx)}>{l}</button>)}
+      </div>
+      <textarea className="input mt12" maxLength={3500} value={text} onChange={(e) => setText(e.target.value)} placeholder="Текст сообщения" />
+      <button className="btn gold mt12" disabled={busy || !text.trim()} onClick={send}>Отправить</button>
+    </Sheet>
+  );
+}
+
 export function AdminUser({ id }: { id: string }) {
   const { data, error, refetch } = useQuery<Any>(`/admin/users/${id}`, 30_000);
   const [days, setDays] = useState(30);
+  const [msg, setMsg] = useState(false);
   const u = data?.user, p = u?.profiles;
   async function grant() {
     try {
@@ -241,7 +297,20 @@ export function AdminUser({ id }: { id: string }) {
             <div className="xs muted mt4">Telegram ID: {u.tg_id} · язык: {u.lang} · с {new Date(u.created_at).toLocaleDateString("ru-RU")}</div>
             <div className="xs muted">Был: {ago(u.last_seen_at)} · тренировок: {data.workouts}</div>
             <div className="xs muted">Источник: {u.partners?.name ? `${u.partners.name} (${u.partners.code})` : u.first_source ?? "органика"}{u.first_channel ? ` / ${u.first_channel}` : ""}</div>
+            {u.blocked_bot && <div className="xs mt4" style={{ color: "var(--red, #e5484d)" }}>⛔ Заблокировал бота{u.blocked_at ? ` ${dt(u.blocked_at)}` : ""}</div>}
           </div>
+          <Section title="Связаться">
+            <div className="row gap8">
+              {u.username
+                ? <button className="btn gold sm grow" onClick={() => openTgLink(`https://t.me/${u.username}`)}>Написать @{u.username}</button>
+                : <span className="xs muted grow">Нет @username — написать напрямую нельзя</span>}
+              {!u.blocked_bot && <button className="btn dark sm grow" onClick={() => setMsg(true)}>Через бота</button>}
+            </div>
+            <p className="xs dim mt8">
+              {u.blocked_bot ? "Бот этому человеку писать не может." : "Через бота можно спросить, что не понравилось или что улучшить. Шаблоны есть внутри."}
+            </p>
+          </Section>
+          <MessageSheet open={msg} onClose={() => setMsg(false)} user={u} />
           {p && (
             <Section title="Анкета">
               <div className="grid3">
@@ -295,11 +364,9 @@ export function AdminUser({ id }: { id: string }) {
 
 function Sources({ days }: { days: number }) {
   const { data: o, error, refetch } = useOverview(days);
-  const [add, setAdd] = useState(false);
   if (error) return <div className="mt16"><ErrorBox onRetry={refetch} /></div>;
   if (!o) return <div className="mt16"><Loading /></div>;
   const src: Any[] = o.sources ?? [];
-  const tr: Any[] = o.trainers ?? [];
   return (
     <>
       <Section title={`Откуда пришли (${days === 1 ? "сутки" : days + " дн."})`}>
@@ -313,25 +380,6 @@ function Sources({ days }: { days: number }) {
           ))}
         </div>
       </Section>
-      <Section title="Тренеры и блогеры" right={<button className="small gold" onClick={() => setAdd(true)}>+ Добавить</button>}>
-        {tr.length === 0 && <p className="small muted">Тренеров пока нет. Добавьте первого — получите его ссылки с учётом источника.</p>}
-        <div className="col">
-          {tr.map((x) => (
-            <div key={x.id} className="card tight">
-              <div className="row between"><b>{x.name} <span className="xs dim">{x.code}</span></b><span className="small gold">{x.share_pct}%</span></div>
-              <div className="grid3 mt8">
-                <Kpi v={x.users} l="Привёл" />
-                <Kpi v={x.active_7d} l="Активны 7 дн." />
-                <Kpi v={x.premium_now} l="Premium" />
-                <Kpi v={`⭐ ${nf(x.revenue_stars)}`} l={`${nf(x.revenue_uzs)} сум`} />
-                <Kpi v={x.churned} l="Ушли" />
-                <Kpi v={pct(x.premium_now, x.users)} l="Конверсия" />
-              </div>
-            </div>
-          ))}
-        </div>
-      </Section>
-      <AddTrainer open={add} onClose={() => setAdd(false)} />
     </>
   );
 }
@@ -341,11 +389,12 @@ function AddTrainer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [code, setCode] = useState("");
   const [insta, setInsta] = useState("");
   const [tier, setTier] = useState("gym_trainer");
+  const [kind, setKind] = useState("trainer");
   const [links, setLinks] = useState<Any[] | null>(null);
   const share = TIERS.find((x) => x[0] === tier)![2];
   async function save() {
     try {
-      const r = await api<Any>("POST", "/admin/trainers", { name, code, instagram: insta, tier, share_pct: share });
+      const r = await api<Any>("POST", "/admin/trainers", { name, code, instagram: insta, tier, share_pct: share, kind });
       haptic.ok();
       setLinks(r.links);
       invalidate("/admin");
@@ -358,11 +407,14 @@ function AddTrainer({ open, onClose }: { open: boolean; onClose: () => void }) {
     <Sheet open={open} onClose={close}>
       {!links ? (
         <>
-          <h2>Новый тренер</h2>
-          <input className="input mt16" value={name} onChange={(e) => setName(e.target.value)} placeholder="Имя, например Алишер Каримов" />
+          <h2>Новый партнёр</h2>
+          <input className="input mt16" value={name} onChange={(e) => setName(e.target.value)} placeholder="Имя или название: Алишер Каримов, зал Lemonfit" />
           <input className="input mt8" style={{ textTransform: "uppercase" }} value={code} onChange={(e) => setCode(e.target.value.replace(/[^A-Za-z0-9]/g, ""))} placeholder="Код латиницей, например ALISHER" />
           <input className="input mt8" value={insta} onChange={(e) => setInsta(e.target.value)} placeholder="Instagram, например @alisher_fit" />
           <div className="chips mt12">
+            {KINDS.slice(1).map(([id, l]) => <button key={id} className={"chip" + (kind === id ? " on" : "")} onClick={() => setKind(id)}>{l}</button>)}
+          </div>
+          <div className="chips mt8">
             {TIERS.map(([id, l, s]) => <button key={id} className={"chip" + (tier === id ? " on" : "")} onClick={() => setTier(id)}>{l} · {s}%</button>)}
           </div>
           <p className="xs dim mt8">Доля тренера: {share}% от чистой выручки. Можно изменить позже.</p>
@@ -460,6 +512,216 @@ function Errors() {
           <p className="xs muted mt4" style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{(e.message ?? "").slice(0, 400)}</p>
         </div>
       ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Partners: trainers, bloggers, gyms, shops
+// ---------------------------------------------------------------------
+const KINDS: [string, string][] = [["all", "Все"], ["trainer", "Тренеры"], ["blogger", "Блогеры"], ["gym", "Залы"], ["shop", "Магазины"], ["other", "Другие"]];
+const KIND1: Record<string, string> = { trainer: "Тренер", blogger: "Блогер", gym: "Спортзал", shop: "Магазин", other: "Партнёр" };
+const SORTS: [string, string][] = [["revenue", "По выручке"], ["active", "По активным"], ["users", "По людям"], ["conv", "По конверсии"], ["churn", "По уходам"]];
+
+/** Simple rules: where a partner needs our help. */
+function advice(x: Any): string[] {
+  const out: string[] = [];
+  const conv = x.users ? x.premium_now / x.users : 0;
+  if (x.users === 0) out.push("Пока никого не привёл — помочь с первым постом и ссылкой в шапке профиля.");
+  else {
+    if (x.users >= 20 && conv < 0.05) out.push("Людей много, платят мало — помочь с оффером: бонус от тренера, личный разбор для Premium.");
+    if (x.active_7d / x.users < 0.3) out.push("Мало активных — предложить челлендж или регулярные сторис с тренировками из SPARTA.");
+    if (x.churned >= 3 && x.churned > x.premium_now / 2) out.push("Часто уходят — посмотреть причины ухода и отзывы о тренере.");
+    if (conv >= 0.15) out.push("Сильная конверсия — разобрать, что он делает, и показать другим тренерам.");
+  }
+  return out;
+}
+
+function Partners({ days }: { days: number }) {
+  const { data: o, error, refetch } = useOverview(days);
+  const [kind, setKind] = useState("all");
+  const [sort, setSort] = useState("revenue");
+  const [add, setAdd] = useState(false);
+  if (error) return <div className="mt16"><ErrorBox onRetry={refetch} /></div>;
+  if (!o) return <div className="mt16"><Loading /></div>;
+  const all: Any[] = o.trainers ?? [];
+  const key = (x: Any) => sort === "revenue" ? x.revenue_stars + x.revenue_uzs / 200 : sort === "active" ? x.active_7d : sort === "users" ? x.users
+    : sort === "conv" ? (x.users ? x.premium_now / x.users : 0) : x.churned;
+  const list = all.filter((x) => kind === "all" || x.kind === kind).sort((a, b) => key(b) - key(a));
+  const sum = (f: (x: Any) => number) => list.reduce((s, x) => s + f(x), 0);
+  return (
+    <>
+      <div className="chips mt12">
+        {KINDS.map(([id, l]) => <button key={id} className={"chip" + (kind === id ? " on" : "")} onClick={() => setKind(id)}>{l}</button>)}
+      </div>
+      <div className="grid3 mt12">
+        <Kpi v={list.length} l="Партнёров" />
+        <Kpi v={sum((x) => x.users)} l="Привели людей" />
+        <Kpi v={sum((x) => x.premium_now)} l="Premium сейчас" />
+      </div>
+      <div className="row between mt16">
+        <select className="input" style={{ width: 170, height: 40 }} value={sort} onChange={(e) => setSort(e.target.value)}>
+          {SORTS.map(([id, l]) => <option key={id} value={id}>{l}</option>)}
+        </select>
+        <button className="btn gold sm" onClick={() => setAdd(true)}>+ Добавить партнёра</button>
+      </div>
+      {list.length === 0 && <p className="small muted mt16">Партнёров пока нет. Добавьте первого — получите его ссылки с учётом источника.</p>}
+      <div className="col mt12">
+        {list.map((x, i) => {
+          const tips = advice(x);
+          return (
+            <button key={x.id} className="card tight" style={{ textAlign: "left" }} onClick={() => go({ name: "adminPartner", id: x.id })}>
+              <div className="row between">
+                <b>{i + 1}. {x.name} <span className="xs dim">{KIND1[x.kind] ?? x.kind} · {x.code}{x.is_active ? "" : " · отключён"}</span></b>
+                <span className="small gold">{x.share_pct}% ›</span>
+              </div>
+              <div className="xs muted mt4">
+                привёл {nf(x.users)} · активны {nf(x.active_7d)} · Premium {nf(x.premium_now)} ({pct(x.premium_now, x.users)}) · ушли {nf(x.churned)} · ⭐ {nf(x.revenue_stars)}{x.revenue_uzs ? ` · ${nf(x.revenue_uzs)} сум` : ""}
+              </div>
+              {tips[0] && <div className="xs mt8" style={{ color: "var(--gold)" }}>💡 {tips[0]}</div>}
+            </button>
+          );
+        })}
+      </div>
+      <AddTrainer open={add} onClose={() => setAdd(false)} />
+    </>
+  );
+}
+
+const PLAN: Record<string, string> = { premium_month: "Месяц", premium_year: "Год", premium_3m: "3 месяца" };
+
+export function AdminPartner({ id }: { id: string }) {
+  const [days, setDays] = useState(30);
+  const { data, error, refetch } = useQuery<Any>(`/admin/partners/${id}?days=${days}`, 60_000);
+  const p = data?.partner, t = data?.totals, m = data?.money;
+  async function patch(body: Any, msg: string) {
+    try {
+      await api("PATCH", `/admin/partners/${id}`, body);
+      haptic.ok();
+      toast(msg);
+      invalidate("/admin");
+    } catch {
+      toast("Не сохранилось");
+    }
+  }
+  const daily: Any[] = data?.daily ?? [];
+  const maxD = Math.max(1, ...daily.map((d) => d.new));
+  return (
+    <div className="screen">
+      <TopBar title={p?.name ?? "Партнёр"} />
+      {error && <ErrorBox onRetry={refetch} />}
+      {!data && !error && <Loading />}
+      {p && (
+        <>
+          <div className="card">
+            <div className="row between"><b>{p.name}</b><span className="small gold">{p.share_pct}% партнёру</span></div>
+            <div className="xs muted mt4">{KIND1[p.kind] ?? p.kind} · код {p.code}{p.instagram ? ` · ${p.instagram}` : ""}{p.phone ? ` · ${p.phone}` : ""} · с {new Date(p.created_at).toLocaleDateString("ru-RU")}</div>
+            {!p.is_active && <div className="xs mt4" style={{ color: "var(--red, #e5484d)" }}>Отключён: новые люди по его ссылкам не привязываются</div>}
+          </div>
+          <div className="seg mt12">
+            {[7, 30, 90, 365].map((d) => <button key={d} className={days === d ? "on" : ""} onClick={() => setDays(d)}>{d === 365 ? "Год" : `${d} дн.`}</button>)}
+          </div>
+          <Section title="Люди">
+            <div className="grid3">
+              <Kpi v={t.users} l="Привёл всего" onClick={() => go({ name: "adminUsersOf", id, title: p.name })} />
+              <Kpi v={t.new_period} l={`Новых за ${days} дн.`} />
+              <Kpi v={t.active_7d} l="Активны 7 дн." hint={pct(t.active_7d, t.users)} />
+              <Kpi v={t.premium_now} l="Premium сейчас" hint={pct(t.premium_now, t.users)} />
+              <Kpi v={t.paid_ever} l="Платили" />
+              <Kpi v={t.inactive_14d} l="Неактивны 14+" />
+              <Kpi v={t.onboarded} l="Прошли анкету" />
+              <Kpi v={t.workouts_period} l="Тренировок" />
+              <Kpi v={t.blocked} l="Заблок. бота" />
+            </div>
+          </Section>
+          <Section title="Деньги">
+            <div className="grid3">
+              <Kpi v={`⭐ ${nf(m.stars)}`} l={`${nf(m.uzs)} сум · всего`} />
+              <Kpi v={`⭐ ${nf(m.stars_period)}`} l={`${nf(m.uzs_period)} сум · за ${days} дн.`} />
+              <Kpi v={`⭐ ${nf(m.trainer_share_stars)}`} l={`${nf(m.trainer_share_uzs)} сум · доля партнёра`} />
+            </div>
+            {Object.keys(data.plans ?? {}).length > 0 && (
+              <div className="card mt12"><div className="caps mb8">Тарифы</div>
+                <Bars rows={Object.entries(data.plans).map(([k, v]) => [PLAN[k] ?? k, v as number])} />
+              </div>
+            )}
+          </Section>
+          {advice({ ...t, churned: Object.values(data.churn ?? {}).reduce((a: number, b) => a + Number(b), 0) }).length > 0 && (
+            <Section title="Чем помочь">
+              <div className="card">
+                {advice({ ...t, churned: Object.values(data.churn ?? {}).reduce((a: number, b) => a + Number(b), 0) }).map((a) => <p key={a} className="small mb8">💡 {a}</p>)}
+              </div>
+            </Section>
+          )}
+          {daily.length > 1 && (
+            <Section title="Новые люди по дням">
+              <div className="card">
+                <div className="row" style={{ alignItems: "flex-end", gap: 2, height: 80 }}>
+                  {daily.map((d) => <i key={d.day} className="grow" title={`${d.day}: ${d.new}`} style={{ height: `${(d.new / maxD) * 100}%`, minHeight: d.new ? 3 : 0, background: "var(--gold)", borderRadius: 2 }} />)}
+                </div>
+              </div>
+            </Section>
+          )}
+          <Section title="Каналы партнёра">
+            {(data.channels ?? []).length === 0 && <p className="small muted">Пока нет переходов</p>}
+            {(data.channels ?? []).map((c: Any) => (
+              <div key={c.channel} className="small row between" style={{ padding: "6px 0", borderBottom: "1px solid var(--line)" }}>
+                <span>{c.channel === "—" ? "без канала" : c.channel}</span><span className="dim">{c.users} чел. · активны {c.active_7d} · оплат {c.paid}</span>
+              </div>
+            ))}
+          </Section>
+          {Object.keys(data.churn ?? {}).length > 0 && (
+            <Section title="Почему уходят от партнёра">
+              <div className="card"><Bars rows={Object.entries(data.churn).map(([k, v]) => [CHURN[k] ?? k, v as number])} /></div>
+            </Section>
+          )}
+          {(data.feedback ?? []).length > 0 && (
+            <Section title="Отзывы его людей">
+              {data.feedback.map((f: Any) => <div key={f.id} className="card tight mb8"><b>{FB_KIND[f.kind]}</b>{f.rating ? ` · ${"★".repeat(f.rating)}` : ""}<p className="small mt4">{f.text}</p></div>)}
+            </Section>
+          )}
+          <Section title="Ссылки партнёра">
+            <div className="col">
+              {(data.links ?? []).map((l: Any) => (
+                <button key={l.channel} className="list-item" onClick={() => (navigator.clipboard?.writeText(l.url), haptic.ok(), toast("Ссылка скопирована"))}>
+                  <span className="grow"><b>{l.channel}</b><span className="xs muted" style={{ display: "block", wordBreak: "break-all" }}>{l.url}</span></span>
+                </button>
+              ))}
+            </div>
+          </Section>
+          <Section title="Настройки">
+            <div className="chips">
+              {TIERS.map(([tid, l, s]) => <button key={tid} className={"chip" + (p.share_pct === s ? " on" : "")} onClick={() => patch({ tier: tid, share_pct: s }, `Доля: ${s}%`)}>{l} · {s}%</button>)}
+            </div>
+            <div className="chips mt8">
+              {KINDS.slice(1).map(([kid, l]) => <button key={kid} className={"chip" + (p.kind === kid ? " on" : "")} onClick={() => patch({ kind: kid }, "Тип сохранён")}>{l}</button>)}
+            </div>
+            <button className="btn ghost sm mt12" onClick={() => patch({ is_active: !p.is_active }, p.is_active ? "Партнёр отключён" : "Партнёр включён")}>{p.is_active ? "Отключить партнёра" : "Включить партнёра"}</button>
+          </Section>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function AdminUsersOf({ id, title }: { id: string; title: string }) {
+  const { data, error, refetch } = useQuery<Any>(`/admin/users?partner=${id}`, 30_000);
+  return (
+    <div className="screen">
+      <TopBar title={title} />
+      {error && <ErrorBox onRetry={refetch} />}
+      {!data && !error && <Loading h={64} n={5} />}
+      <div className="col">
+        {(data?.users ?? []).map((u: Any) => (
+          <button key={u.id} className="list-item" onClick={() => go({ name: "adminUser", id: u.id })}>
+            <div className="grow">
+              <div className="row gap8"><b>{u.first_name ?? "—"}</b>{u.username && <span className="xs dim">@{u.username}</span>}{u.premium && <span className="xs gold">Premium</span>}</div>
+              <div className="xs dim">Был: {ago(u.last_seen_at)}{u.first_channel ? ` · ${u.first_channel}` : ""}{u.blocked_bot ? " · заблокировал бота" : ""}</div>
+            </div>
+            <Icon name="chevron" size={18} className="dim" />
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

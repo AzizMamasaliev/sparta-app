@@ -24,7 +24,7 @@ async function notifyOnce(user: Row, kind: string, text: string, button?: string
   } catch (e) {
     const err = e instanceof TgApiError ? e : null;
     await sb.from("notification_log").update({ ok: false, error: String(e) }).eq("id", lock.data.id);
-    if (err?.code === 403) await sb.from("users").update({ blocked_bot: true }).eq("id", user.id);
+    if (err?.code === 403) await sb.from("users").update({ blocked_bot: true, blocked_at: new Date().toISOString() }).eq("id", user.id);
     if (err?.code === 429) await sleep(2000);
     return false;
   } finally {

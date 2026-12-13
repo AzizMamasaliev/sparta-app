@@ -31,7 +31,9 @@ export type Route =
   | { name: "editProfile" }
   | { name: "squads" }
   | { name: "admin" }
-  | { name: "adminUser"; id: string };
+  | { name: "adminUser"; id: string }
+  | { name: "adminPartner"; id: string }
+  | { name: "adminUsersOf"; id: string; title: string };
 
 export interface PlayerItem {
   exercise_id: string;

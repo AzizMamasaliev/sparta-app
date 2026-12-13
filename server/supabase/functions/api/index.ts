@@ -5,7 +5,7 @@
 // Deployed with verify_jwt = false (see supabase/config.toml).
 import { db, must, premiumUntil, upsertTgUser, type UserRow } from "../_shared/db.ts";
 import { corsHeaders, errorResponse, HttpError, json, num, oneOf, readJson, strArr, todayTashkent } from "../_shared/http.ts";
-import { botToken, botUsername, verifyInitData } from "../_shared/telegram.ts";
+import { botToken, botUsername, tg, TgApiError, verifyInitData } from "../_shared/telegram.ts";
 import { calcTargets, e1rm, type Goal, portionMacros, type Sex, workoutKcal } from "../_shared/nutrition.ts";
 import { createStarsInvoiceLink, startTrial } from "../_shared/billing.ts";
 import { translit } from "../_shared/parse.ts";
@@ -799,11 +799,15 @@ route("GET", "/admin/users", async ({ query }) => {
   const filter = query.get("filter") ?? "all";
   const q = (query.get("q") ?? "").trim().slice(0, 40);
   let req = sb.from("users").select(
-    "id, tg_id, username, first_name, lang, created_at, last_seen_at, blocked_bot, first_source, first_channel, partner_id, partners(name, code), profiles(sex, birth_year, goal, level, place, onboarding_done_at)",
+    "id, tg_id, username, first_name, lang, created_at, last_seen_at, blocked_bot, first_source, first_channel, partner_id, partners!users_partner_fk(name, code), profiles(sex, birth_year, goal, level, place, onboarding_done_at)",
   ).order("last_seen_at", { ascending: false }).limit(100);
   if (q) req = /^\d+$/.test(q) ? req.eq("tg_id", Number(q)) : req.or(`first_name.ilike.%${q.replace(/[%,()]/g, "")}%,username.ilike.%${q.replace(/[%,()]/g, "")}%`);
+  const days = num(query.get("days") ?? 7, 1, 365, "days")!;
   if (filter === "active") req = req.gt("last_seen_at", new Date(Date.now() - 7 * 86400_000).toISOString());
   if (filter === "inactive") req = req.lt("last_seen_at", new Date(Date.now() - 14 * 86400_000).toISOString());
+  if (filter === "blocked") req = req.eq("blocked_bot", true);
+  if (filter === "new") req = req.gt("created_at", new Date(Date.now() - days * 86400_000).toISOString());
+  if (query.get("partner")) req = req.eq("partner_id", query.get("partner")!);
   const users = must(await req, "admin.users") as Array<Record<string, unknown> & { id: string }>;
   const ids = users.map((u) => u.id);
   const subs = ids.length
@@ -814,13 +818,19 @@ route("GET", "/admin/users", async ({ query }) => {
   let rows = users.map((u) => ({ ...u, premium: prem.get(u.id) ?? null }));
   if (filter === "premium") rows = rows.filter((r) => r.premium);
   if (filter === "free") rows = rows.filter((r) => !r.premium);
+  if (filter === "no_onboarding") rows = rows.filter((r) => !(r as { profiles?: { onboarding_done_at?: string } | null }).profiles?.onboarding_done_at);
+  if (filter === "paid") {
+    const paid = ids.length ? (await sb.from("payments").select("user_id").in("user_id", ids).eq("status", "paid")).data ?? [] : [];
+    const set = new Set(paid.map((p) => p.user_id));
+    rows = rows.filter((r) => set.has(r.id));
+  }
   return { users: rows };
 }, true);
 
 route("GET", "/admin/users/:id", async ({ params }) => {
   const sb = db();
   const [u, subs, pays, events, fb, churn, wk] = await Promise.all([
-    sb.from("users").select("*, profiles(*), partners(name, code)").eq("id", params.id).maybeSingle(),
+    sb.from("users").select("*, profiles(*), partners!users_partner_fk(name, code)").eq("id", params.id).maybeSingle(),
     sb.from("subscriptions").select("*").eq("user_id", params.id).order("created_at", { ascending: false }).limit(10),
     sb.from("payments").select("*").eq("user_id", params.id).order("created_at", { ascending: false }).limit(10),
     sb.from("app_events").select("kind, props, created_at").eq("user_id", params.id).order("created_at", { ascending: false }).limit(30),
@@ -850,7 +860,7 @@ route("PATCH", "/admin/feedback/:id", async ({ user, params, body }) => {
 }, true);
 
 route("GET", "/admin/churn", async () => ({
-  items: must(await db().from("churn_reasons").select("*, users(first_name, username, tg_id), partners:partner_id(name)").order("created_at", { ascending: false }).limit(100), "admin.churn"),
+  items: must(await db().from("churn_reasons").select("*, users(first_name, username, tg_id), partners!churn_reasons_partner_fk(name)").order("created_at", { ascending: false }).limit(100), "admin.churn"),
 }), true);
 
 route("GET", "/admin/errors", async () => ({
@@ -870,7 +880,7 @@ route("POST", "/admin/trainers", async ({ user, body }) => {
     code,
     tier,
     share_pct: share,
-    kind: oneOf(body.kind ?? "trainer", ["trainer", "blogger", "gym", "other"] as const, "kind"),
+    kind: oneOf(body.kind ?? "trainer", PARTNER_KINDS, "kind"),
     instagram: typeof body.instagram === "string" ? body.instagram.slice(0, 60) : null,
     commission_pct: share,
   }).select("*").single();
@@ -878,6 +888,49 @@ route("POST", "/admin/trainers", async ({ user, body }) => {
   const partner = must(ins, "trainer.insert");
   await db().from("admin_audit").insert({ admin_id: user.id, action: "trainer_create", target: code, details: { name, tier, share } });
   return { partner, links: trainerLinks(code) };
+}, true);
+
+const PARTNER_KINDS = ["trainer", "blogger", "gym", "shop", "other"] as const;
+
+route("GET", "/admin/partners/:id", async ({ params, query }) => {
+  const days = num(query.get("days") ?? 30, 1, 365, "days")!;
+  const data = must(await db().rpc("admin_partner", { p_id: params.id, p_days: days }), "admin.partner") as { partner?: { code: string } };
+  if (!data?.partner) throw new HttpError(404, "partner_not_found");
+  return { ...data, links: trainerLinks(data.partner.code) };
+}, true);
+
+route("PATCH", "/admin/partners/:id", async ({ user, params, body }) => {
+  const upd: Record<string, unknown> = {};
+  if (body.share_pct !== undefined) upd.share_pct = upd.commission_pct = num(body.share_pct, 0, 100, "share_pct");
+  if (body.is_active !== undefined) upd.is_active = Boolean(body.is_active);
+  if (body.kind !== undefined) upd.kind = oneOf(body.kind, PARTNER_KINDS, "kind");
+  if (body.tier !== undefined) upd.tier = oneOf(body.tier, TIERS, "tier");
+  if (typeof body.name === "string" && body.name.trim()) upd.name = body.name.trim().slice(0, 80);
+  if (typeof body.instagram === "string") upd.instagram = body.instagram.slice(0, 60);
+  if (typeof body.phone === "string") upd.phone = body.phone.slice(0, 30);
+  must(await db().from("partners").update(upd).eq("id", params.id), "partner.update");
+  await db().from("admin_audit").insert({ admin_id: user.id, action: "partner_update", target: params.id, details: upd });
+  return { ok: true };
+}, true);
+
+/** Owner writes to a user through the bot (to ask why they left, what to improve…). */
+route("POST", "/admin/users/:id/message", async ({ user, params, body }) => {
+  const text = String(body.text ?? "").trim().slice(0, 3500);
+  if (!text) throw new HttpError(422, "empty_text");
+  const target = (await db().from("users").select("id, tg_id, partner_id").eq("id", params.id).maybeSingle()).data;
+  if (!target) throw new HttpError(404, "user_not_found");
+  try {
+    await tg("sendMessage", { chat_id: target.tg_id, text });
+  } catch (e) {
+    if (e instanceof TgApiError && e.code === 403) {
+      await db().from("users").update({ blocked_bot: true }).eq("id", target.id);
+      throw new HttpError(409, "blocked");
+    }
+    throw e;
+  }
+  await db().from("admin_audit").insert({ admin_id: user.id, action: "message_user", target: params.id, details: { text } });
+  await track(target, "admin_message", { len: text.length });
+  return { ok: true };
 }, true);
 
 function trainerLinks(code: string) {

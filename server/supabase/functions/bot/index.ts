@@ -18,7 +18,7 @@ async function send(chatId: number, text: string, extra: Record<string, unknown>
     await tg("sendMessage", { chat_id: chatId, text, ...extra });
   } catch (e) {
     if (e instanceof TgApiError && e.code === 403) {
-      await db().from("users").update({ blocked_bot: true }).eq("tg_id", chatId);
+      await db().from("users").update({ blocked_bot: true, blocked_at: new Date().toISOString() }).eq("tg_id", chatId).eq("blocked_bot", false);
     } else throw e;
   }
 }
@@ -318,7 +318,9 @@ async function handle(u: Update) {
 
   if (u.my_chat_member && u.my_chat_member.chat.type === "private") {
     const blocked = u.my_chat_member.new_chat_member.status === "kicked";
-    await db().from("users").update({ blocked_bot: blocked }).eq("tg_id", u.my_chat_member.from.id);
+    const upd = await db().from("users").update({ blocked_bot: blocked, ...(blocked ? { blocked_at: new Date().toISOString() } : {}) })
+      .eq("tg_id", u.my_chat_member.from.id).select("id, partner_id").maybeSingle();
+    if (upd.data) await track(upd.data, blocked ? "bot_blocked" : "bot_unblocked");
     return;
   }
 
