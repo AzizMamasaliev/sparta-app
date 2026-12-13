@@ -29,7 +29,9 @@ export type Route =
   | { name: "player"; dayId?: string; title?: string; items: PlayerItem[] }
   | { name: "paywall"; from: string }
   | { name: "editProfile" }
-  | { name: "squads" };
+  | { name: "squads" }
+  | { name: "admin" }
+  | { name: "adminUser"; id: string };
 
 export interface PlayerItem {
   exercise_id: string;

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, apiExt, ApiError, invalidate, MOCK, useQuery } from "../api";
 import { fmt, setLang, t, useLang, type Key } from "../i18n";
 import { displayName, rankInfo } from "../lib";
@@ -11,6 +11,7 @@ const BOT = "Spartafit_bot";
 export default function Profile({ me }: { me: any }) {
   const lang = useLang();
   const [promo, setPromo] = useState(false);
+  const [fb, setFb] = useState(false);
   const p = me?.profile;
   const st = me?.stats ?? { xp: 0 };
   const rk = rankInfo(st.xp ?? 0);
@@ -81,7 +82,9 @@ export default function Profile({ me }: { me: any }) {
         {item("gift", t("invite"), () => shareText(refLink, lang === "uz" ? "SPARTA — Telegramdagi shaxsiy murabbiy. Men bilan birga shugʻullan! 💪" : "SPARTA — личный тренер в Telegram. Тренируйся со мной! 💪"), t("invite_d"))}
         {item("users", t("squads"), () => go({ name: "squads" }))}
         {item("ticket", t("promo"), () => setPromo(true))}
+        {item("edit", t("fb_title"), () => setFb(true), t("fb_hint"))}
         {item("chat", t("support"), () => openTgLink(`https://t.me/${BOT}`))}
+        {me?.user?.is_admin && item("bolt", "Админ-панель", () => go({ name: "admin" }), "Статистика, люди, источники, отзывы")}
       </div>
 
       {MOCK && (
@@ -93,7 +96,50 @@ export default function Profile({ me }: { me: any }) {
       )}
       <p className="xs dim center mt16">SPARTA v0.1 · @{BOT}</p>
       <Promo open={promo} onClose={() => setPromo(false)} />
+      <FeedbackSheet open={fb} onClose={() => setFb(false)} />
     </div>
+  );
+}
+
+const FB_KINDS = ["idea", "bug", "inconvenience", "trainer", "praise", "other"] as const;
+
+export function FeedbackSheet({ open, onClose, screen = "profile" }: { open: boolean; onClose: () => void; screen?: string }) {
+  const [kind, setKind] = useState<(typeof FB_KINDS)[number]>("idea");
+  const [rating, setRating] = useState(0);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function send() {
+    setBusy(true);
+    try {
+      await api("POST", "/feedback", { kind, rating: rating || undefined, text, screen });
+      haptic.ok();
+      toast(t("fb_thanks"));
+      setText("");
+      setRating(0);
+      onClose();
+    } catch {
+      haptic.warn();
+      toast(t("error"));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Sheet open={open} onClose={onClose}>
+      <h2>{t("fb_title")}</h2>
+      <p className="small muted mt8">{t("fb_sub")}</p>
+      <div className="chips mt12" style={{ flexWrap: "wrap" }}>
+        {FB_KINDS.map((k) => (
+          <button key={k} className={"chip" + (kind === k ? " on" : "")} onClick={() => (haptic.select(), setKind(k))}>{t(("fb_" + k) as Key)}</button>
+        ))}
+      </div>
+      <div className="caps mt16">{t("fb_rate")}</div>
+      <div className="stars mt8">
+        {[1, 2, 3, 4, 5].map((n) => <button key={n} className={n <= rating ? "on" : ""} onClick={() => (haptic.select(), setRating(n === rating ? 0 : n))}>★</button>)}
+      </div>
+      <textarea className="input mt16" maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("fb_placeholder")} />
+      <button className="btn gold mt12" disabled={busy || (!text.trim() && !rating)} onClick={send}>{t("fb_send")}</button>
+    </Sheet>
   );
 }
 
@@ -127,7 +173,9 @@ export function Paywall({ from }: { from: string }) {
   const [busy, setBusy] = useState(false);
   const plans: any[] = data?.plans ?? [];
   const sel = plans.find((p) => p.id === plan);
-  void from; // analytics: paywall_view source
+  useEffect(() => {
+    api("POST", "/events", { kind: "paywall_view", props: { from } }).catch(() => {});
+  }, [from]);
 
   const [ok, setOk] = useState(false);
   async function done(msg: string) {
