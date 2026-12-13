@@ -202,7 +202,7 @@ route("GET", "/exercises/:slug", ({ params }) => {
   const flags: string[] = st.profile?.health_flags ?? [];
   const pr = st.prs[ex.id];
   return {
-    exercise: lock(ex), caution: ex.contraindications.some((c: string) => flags.includes(c)),
+    favorite: favs.has(ex.id), exercise: lock(ex), caution: ex.contraindications.some((c: string) => flags.includes(c)),
     alternatives: exercises.filter((e) => e.primary_muscle === ex.primary_muscle && e.id !== ex.id).slice(0, 6),
     personal_record: pr ?? null,
     recent_sets: st.sets.filter((s) => s.exercise_id === ex.id).slice(-5).reverse(),
@@ -371,6 +371,12 @@ const fb: Any[] = [
   { id: 1, kind: "bug", rating: 3, text: "Таймер отдыха иногда не вибрирует", status: "in_progress", created_at: new Date(Date.now() - 3 * 86400e3).toISOString(), users: { first_name: "Sardor" }, screen: "player" },
 ];
 route("POST", "/events", () => ({ ok: true }));
+const favs = new Set<string>();
+route("GET", "/favorites", () => ({ items: [...favs].map((id) => exercises.find((x) => x.id === id)).filter(Boolean).map((e) => lock(e)) }));
+route("POST", "/favorites/toggle", ({ body }) => (favs.has(body.exercise_id) ? favs.delete(body.exercise_id) : favs.add(body.exercise_id), { favorite: favs.has(body.exercise_id) }));
+route("GET", "/last-sets", () => ({ last: {} }));
+route("GET", "/food-logs/recent", () => ({ items: [] }));
+route("POST", "/food-logs/copy-yesterday", () => ({ copied: 0 }));
 route("POST", "/client-error", () => ({ ok: true }));
 route("POST", "/feedback", ({ body }) => (fb.unshift({ id: fb.length + 1, ...body, status: "new", created_at: new Date().toISOString(), users: { first_name: st.user.first_name } }), { ok: true }));
 route("GET", "/admin/overview", ({ query }) => {

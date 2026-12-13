@@ -20,6 +20,14 @@ export function dayToItems(day: any): PlayerItem[] {
     }));
 }
 
+/** Favorite exercises → a quick workout: 3 sets each. */
+export function favToItems(list: any[]): PlayerItem[] {
+  return list.filter((e) => !e.locked).map((e) => ({
+    exercise_id: e.id, slug: e.slug, name_uz: e.name_uz, name_ru: e.name_ru, primary_muscle: e.primary_muscle, unit: e.unit,
+    sets: 3, reps_min: e.unit === "time" ? null : 10, reps_max: e.unit === "time" ? null : 12, duration_sec: e.unit === "time" ? 30 : null, rest_sec: 60,
+  }));
+}
+
 export function dose(x: { sets: number; reps_min: number | null; reps_max: number | null; duration_sec: number | null }, t: (k: Key) => string) {
   const per = x.duration_sec ? `${x.duration_sec} ${t("sec")}` : x.reps_min === x.reps_max ? `${x.reps_min}` : `${x.reps_min}–${x.reps_max}`;
   return `${x.sets} × ${per}`;

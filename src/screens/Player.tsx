@@ -43,6 +43,15 @@ export default function Player({ items, dayId, title }: { items: PlayerItem[]; d
     confirmClose(true);
     workoutId.current = api<any>("POST", "/workouts", { program_day_id: dayId ?? null, title: title ?? null }).then((w) => w.id);
     workoutId.current.catch(() => toast(t("error")));
+    // Weights from the last workout on any device, for exercises this phone has not seen yet
+    const missing = [...new Set(items.map((x) => x.exercise_id))].filter((id) => lastWeight[id] === undefined);
+    if (missing.length) {
+      api<any>("GET", `/last-sets?ids=${missing.join(",")}`).then((r) => {
+        for (const [id, v] of Object.entries<any>(r.last ?? {})) if (v.weight_kg) lastWeight[id] = Number(v.weight_kg);
+        const cur = items[0];
+        if (cur && lastWeight[cur.exercise_id] !== undefined) setWeight((w) => (w === 0 ? lastWeight[cur.exercise_id] : w));
+      }).catch(() => {});
+    }
     const tm = setInterval(() => setNow(Date.now()), 250);
     return () => {
       clearInterval(tm);

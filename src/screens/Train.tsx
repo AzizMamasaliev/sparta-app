@@ -2,25 +2,41 @@ import { useState } from "react";
 import { useQuery } from "../api";
 import { BodyFigure, MUSCLE_SIDE } from "../BodyMap";
 import { L, t, useLang, type Key } from "../i18n";
-import { MUSCLE_EMOJI } from "../lib";
+import { favToItems, MUSCLE_EMOJI } from "../lib";
+import { api, invalidate } from "../api";
 import { go } from "../store";
 import { haptic } from "../tg";
 import { ErrorBox, Icon, Loading } from "../ui";
 
-let lastSeg: "muscle" | "programs" = "muscle";
+type Seg = "fav" | "muscle" | "programs";
+let lastSeg: Seg = ((): Seg => {
+  try {
+    return (localStorage.getItem("sp_train_seg") as Seg) || "muscle";
+  } catch {
+    return "muscle";
+  }
+})();
 
 export default function Train() {
   useLang();
   const [seg, setSeg] = useState(lastSeg);
-  const pick = (s: typeof seg) => ((lastSeg = s), haptic.select(), setSeg(s));
+  const pick = (s: Seg) => {
+    lastSeg = s;
+    try {
+      localStorage.setItem("sp_train_seg", s);
+    } catch { /* storage may be unavailable */ }
+    haptic.select();
+    setSeg(s);
+  };
   return (
     <div className="screen">
       <h1>{t("tab_train")}</h1>
       <div className="seg mt16">
+        <button className={seg === "fav" ? "on" : ""} onClick={() => pick("fav")}>♥ {t("fav_tab")}</button>
         <button className={seg === "muscle" ? "on" : ""} onClick={() => pick("muscle")}>{t("by_muscle")}</button>
         <button className={seg === "programs" ? "on" : ""} onClick={() => pick("programs")}>{t("programs")}</button>
       </div>
-      {seg === "muscle" ? <Muscles /> : <Programs />}
+      {seg === "fav" ? <Favorites /> : seg === "muscle" ? <Muscles /> : <Programs />}
     </div>
   );
 }
@@ -97,5 +113,35 @@ function Programs() {
         </button>
       ))}
     </div>
+  );
+}
+
+function Favorites() {
+  const { data, error, loading, refetch } = useQuery<any>("/favorites", 60_000);
+  if (loading && !data) return <div className="mt16"><Loading h={64} n={3} /></div>;
+  if (error && !data) return <div className="mt16"><ErrorBox onRetry={refetch} /></div>;
+  const items: any[] = data?.items ?? [];
+  if (!items.length) return <div className="card mt16 center"><div style={{ fontSize: 36 }}>♡</div><p className="small muted mt8">{t("fav_empty")}</p></div>;
+  const start = () => (haptic.ok(), go({ name: "player", title: t("fav_my"), items: favToItems(items) }));
+  async function remove(id: string) {
+    haptic.tap();
+    await api("POST", "/favorites/toggle", { exercise_id: id }).catch(() => {});
+    invalidate("/favorites");
+  }
+  return (
+    <>
+      <button className="btn gold mt16" onClick={start}><Icon name="play" size={18} /> {t("fav_start")} · {items.filter((e) => !e.locked).length} {t("fav_n")}</button>
+      <div className="col mt12">
+        {items.map((e) => (
+          <div key={e.id} className="list-item">
+            <button className="grow" style={{ textAlign: "left" }} onClick={() => go({ name: "exercise", slug: e.slug })}>
+              <b className="small ellipsis" style={{ display: "block" }}>{MUSCLE_EMOJI[e.primary_muscle]} {L(e, "name")}</b>
+              <span className="xs dim">{e.locked ? "🔒 Premium" : e.unit === "time" ? "3 × 30 s" : "3 × 10–12"}</span>
+            </button>
+            <button className="iconbtn" style={{ width: 36, height: 36, color: "var(--gold)" }} aria-label={t("fav_removed")} onClick={() => remove(e.id)}>♥</button>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
