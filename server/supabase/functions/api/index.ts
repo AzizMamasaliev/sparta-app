@@ -63,7 +63,60 @@ route("GET", "/me", async ({ user, premium, premiumUntil }) => {
       "active",
     ).maybeSingle(),
   ]);
-  return { user, profile: profile.data, stats: stats.data, active_program: program.data, premium, premium_until: premiumUntil };
+  const partner = (await sb.from("partners").select("id, name, code").eq("user_id", user.id).eq("is_active", true).maybeSingle()).data;
+  return { user, profile: profile.data, stats: stats.data, active_program: program.data, premium, premium_until: premiumUntil, partner };
+});
+
+// ---------------------------------------------------------------------
+// Partner cabinet: a trainer / blogger / gym sees only their own clients
+// ---------------------------------------------------------------------
+async function myPartner(userId: string) {
+  const p = (await db().from("partners").select("id, code").eq("user_id", userId).eq("is_active", true).maybeSingle()).data;
+  if (!p) throw new HttpError(403, "not_partner");
+  return p;
+}
+
+route("GET", "/partner/overview", async ({ user, query }) => {
+  const p = await myPartner(user.id);
+  const days = num(query.get("days") ?? 30, 1, 365, "days")!;
+  const data = must(await db().rpc("admin_partner", { p_id: p.id, p_days: days }), "partner.overview") as Record<string, unknown>;
+  const partner = data.partner as Record<string, unknown>;
+  return {
+    ...data,
+    partner: { name: partner.name, code: partner.code, kind: partner.kind, share_pct: partner.share_pct, instagram: partner.instagram },
+    links: trainerLinks(p.code),
+  };
+});
+
+route("GET", "/partner/clients", async ({ user, query }) => {
+  const p = await myPartner(user.id);
+  const sb = db();
+  const filter = query.get("filter") ?? "all";
+  let req = sb.from("users").select("id, first_name, created_at, last_seen_at, first_channel, blocked_bot, profiles(goal, onboarding_done_at)")
+    .eq("partner_id", p.id).order("last_seen_at", { ascending: false }).limit(300);
+  if (filter === "active") req = req.gt("last_seen_at", new Date(Date.now() - 7 * 86400_000).toISOString());
+  if (filter === "inactive") req = req.lt("last_seen_at", new Date(Date.now() - 14 * 86400_000).toISOString());
+  const users = must(await req, "partner.clients") as Array<Record<string, unknown> & { id: string }>;
+  const ids = users.map((u) => u.id);
+  const [subs, wk] = ids.length
+    ? await Promise.all([
+      sb.from("subscriptions").select("user_id, status").in("user_id", ids).in("status", ["trial", "active"]).gt("current_period_end", new Date().toISOString()),
+      sb.from("workouts").select("user_id").in("user_id", ids).not("finished_at", "is", null).gt("finished_at", new Date(Date.now() - 30 * 86400_000).toISOString()),
+    ])
+    : [{ data: [] }, { data: [] }];
+  const prem = new Map((subs.data ?? []).map((s) => [s.user_id, s.status]));
+  const cnt = new Map<string, number>();
+  for (const w of wk.data ?? []) cnt.set(w.user_id, (cnt.get(w.user_id) ?? 0) + 1);
+  // Only what a trainer needs to help: first name, goal, activity. No Telegram IDs or usernames.
+  let rows = users.map((u) => ({
+    id: u.id, first_name: u.first_name, created_at: u.created_at, last_seen_at: u.last_seen_at, channel: u.first_channel,
+    blocked_bot: u.blocked_bot, goal: (u.profiles as { goal?: string } | null)?.goal ?? null,
+    onboarded: Boolean((u.profiles as { onboarding_done_at?: string } | null)?.onboarding_done_at),
+    premium: prem.get(u.id) ?? null, workouts_30d: cnt.get(u.id) ?? 0,
+  }));
+  if (filter === "premium") rows = rows.filter((r) => r.premium);
+  if (filter === "no_onboarding") rows = rows.filter((r) => !r.onboarded);
+  return { clients: rows };
 });
 
 route("POST", "/lang", async ({ user, body }) => {
@@ -897,6 +950,13 @@ route("GET", "/admin/partners/:id", async ({ params, query }) => {
   const data = must(await db().rpc("admin_partner", { p_id: params.id, p_days: days }), "admin.partner") as { partner?: { code: string } };
   if (!data?.partner) throw new HttpError(404, "partner_not_found");
   return { ...data, links: trainerLinks(data.partner.code) };
+}, true);
+
+route("POST", "/admin/partners/:id/invite", async ({ user, params }) => {
+  const token = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
+  must(await db().from("partners").update({ invite_token: token }).eq("id", params.id), "partner.invite");
+  await db().from("admin_audit").insert({ admin_id: user.id, action: "partner_invite", target: params.id });
+  return { url: `https://t.me/${botUsername()}?start=pc_${token}` };
 }, true);
 
 route("PATCH", "/admin/partners/:id", async ({ user, params, body }) => {

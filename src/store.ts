@@ -31,6 +31,7 @@ export type Route =
   | { name: "editProfile" }
   | { name: "squads" }
   | { name: "admin" }
+  | { name: "partner" }
   | { name: "adminUser"; id: string }
   | { name: "adminPartner"; id: string }
   | { name: "adminUsersOf"; id: string; title: string };
