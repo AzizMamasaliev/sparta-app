@@ -274,7 +274,46 @@ route("GET", "/exercises/:slug", async ({ user, premium, params }) => {
     alternatives: alts.data ?? [],
     personal_record: pr.data,
     recent_sets: last.data ?? [],
+    favorite: Boolean((await sb.from("favorites").select("exercise_id").eq("user_id", user.id).eq("exercise_id", ex.id).maybeSingle()).data),
   };
+});
+
+// ---------------------------------------------------------------------
+// Favorites ("Мой комплекс") and last used weights
+// ---------------------------------------------------------------------
+const FAV_COLS = "id, slug, name_uz, name_ru, primary_muscle, unit, place, equipment, thumb_url, is_premium";
+route("GET", "/favorites", async ({ user, premium }) => {
+  const rows = must(await db().from("favorites").select(`position, created_at, exercises(${FAV_COLS})`).eq("user_id", user.id)
+    .order("position").order("created_at"), "favorites") as Array<{ exercises: Record<string, unknown> | null }>;
+  return { items: rows.map((r) => r.exercises).filter(Boolean).map((e) => lockExercise(e as never, premium)) };
+});
+
+route("POST", "/favorites/toggle", async ({ user, body }) => {
+  const sb = db();
+  const exId = String(body.exercise_id ?? "");
+  const has = (await sb.from("favorites").select("exercise_id").eq("user_id", user.id).eq("exercise_id", exId).maybeSingle()).data;
+  if (has) {
+    must(await sb.from("favorites").delete().eq("user_id", user.id).eq("exercise_id", exId), "fav.del");
+    return { favorite: false };
+  }
+  const count = (await sb.from("favorites").select("exercise_id", { count: "exact", head: true }).eq("user_id", user.id)).count ?? 0;
+  if (count >= 30) throw new HttpError(422, "too_many_favorites");
+  const ins = await sb.from("favorites").insert({ user_id: user.id, exercise_id: exId, position: count });
+  if (ins.error?.code === "23503") throw new HttpError(404, "exercise_not_found");
+  must(ins, "fav.add");
+  await track(user, "favorite_add", { exercise_id: exId });
+  return { favorite: true };
+});
+
+/** Last weight / reps per exercise, so the player starts from what the user lifted last time on any device. */
+route("GET", "/last-sets", async ({ user, query }) => {
+  const ids = (query.get("ids") ?? "").split(",").filter((x) => /^[0-9a-f-]{36}$/.test(x)).slice(0, 40);
+  if (!ids.length) return { last: {} };
+  const rows = (await db().from("workout_sets").select("exercise_id, weight_kg, reps, created_at, workouts!inner(user_id)")
+    .eq("workouts.user_id", user.id).in("exercise_id", ids).order("created_at", { ascending: false }).limit(400)).data ?? [];
+  const last: Record<string, { weight_kg: number | null; reps: number | null }> = {};
+  for (const r of rows) if (!last[r.exercise_id]) last[r.exercise_id] = { weight_kg: r.weight_kg, reps: r.reps };
+  return { last };
 });
 
 // ---------------------------------------------------------------------
@@ -620,6 +659,44 @@ route("GET", "/foods/search", async ({ query }) => {
 });
 
 const FREE_FOOD_LOGS_PER_DAY = 3;
+/** Foods the user logged recently — one tap to log again. */
+route("GET", "/food-logs/recent", async ({ user }) => {
+  const rows = (await db().from("food_logs").select("food_id, grams, meal, created_at, foods(id, name_uz, name_ru, kcal_100g, portions)")
+    .eq("user_id", user.id).not("food_id", "is", null).order("created_at", { ascending: false }).limit(60)).data ?? [];
+  const seen = new Set<string>();
+  const items = [];
+  for (const r of rows) {
+    if (!r.food_id || seen.has(r.food_id)) continue;
+    seen.add(r.food_id);
+    items.push({ food: r.foods, grams: r.grams, meal: r.meal });
+    if (items.length >= 10) break;
+  }
+  return { items };
+});
+
+/** Copy yesterday's diary (or one meal of it) to today. */
+route("POST", "/food-logs/copy-yesterday", async ({ user, premium, body }) => {
+  const sb = db();
+  const today = todayTashkent();
+  const y = new Date(new Date(today + "T12:00:00Z").getTime() - 86400_000).toISOString().slice(0, 10);
+  let q = sb.from("food_logs").select("food_id, custom_name, meal, grams, kcal, protein_g, fat_g, carbs_g").eq("user_id", user.id).eq("logged_on", y);
+  if (body.meal) q = q.eq("meal", oneOf(body.meal, MEALS, "meal")!);
+  let rows = (await q.order("created_at")).data ?? [];
+  if (!rows.length) throw new HttpError(404, "nothing_yesterday");
+  if (!premium) {
+    const { count } = await sb.from("food_logs").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("logged_on", today);
+    const left = FREE_FOOD_LOGS_PER_DAY - (count ?? 0);
+    if (left <= 0) {
+      await track(user, "free_limit_hit", { feature: "food_copy" });
+      throw new HttpError(402, "free_limit");
+    }
+    rows = rows.slice(0, left);
+  }
+  must(await sb.from("food_logs").insert(rows.map((r) => ({ ...r, user_id: user.id, logged_on: today }))), "food.copy");
+  await track(user, "food_copy_yesterday", { n: rows.length });
+  return { copied: rows.length };
+});
+
 route("POST", "/food-logs", async ({ user, premium, body }) => {
   const sb = db();
   if (!premium) {

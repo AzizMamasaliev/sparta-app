@@ -1,7 +1,7 @@
 import { api, invalidate, useQuery } from "../api";
 import { BodyFigure, heatColor } from "../BodyMap";
 import { fmt, L, t, useLang } from "../i18n";
-import { dayToItems, displayName, dose, rankInfo } from "../lib";
+import { dayToItems, displayName, dose, favToItems, rankInfo } from "../lib";
 import { go, setTab } from "../store";
 import { haptic } from "../tg";
 import { Bar, ErrorBox, Icon, Loading, Ring, Section } from "../ui";
@@ -79,6 +79,7 @@ export default function Today({ me }: { me: any }) {
         ) : (
           <div className="card"><p className="muted">{t("rest_day")}</p></div>
         )}
+        <FavQuick />
       </Section>
 
       <PlanFact me={me} today={data} />
@@ -165,5 +166,19 @@ function PlanFact({ me, today }: { me: any; today: any }) {
         })}
       </div>
     </Section>
+  );
+}
+
+/** One tap to the user's own favorite set — no searching. */
+function FavQuick() {
+  const items: any[] = useQuery<any>("/favorites", 60_000).data?.items ?? [];
+  const ready = favToItems(items);
+  if (!ready.length) return null;
+  return (
+    <button className="list-item mt8" onClick={() => (haptic.tap(), go({ name: "player", title: t("fav_my"), items: ready }))}>
+      <span style={{ fontSize: 20, color: "var(--gold)" }}>♥</span>
+      <span className="grow"><b className="small">{t("fav_my")}</b><span className="xs dim" style={{ display: "block" }}>{ready.length} {t("fav_n")}</span></span>
+      <Icon name="play" size={18} className="gold" />
+    </button>
   );
 }

@@ -86,6 +86,7 @@ export default function Food({ premium }: { premium: boolean }) {
             <Icon name="search" size={18} style={{ position: "absolute", left: 14, top: 14, color: "var(--tx3)" }} />
             <input className="input search" style={{ paddingLeft: 40 }} placeholder={t("search_food")} value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
+          {!q.trim() && <QuickAdd onPick={setPick} />}
           {found.length > 0 && (
             <div className="col mt8">
               {found.map((f) => (
@@ -118,6 +119,35 @@ export default function Food({ premium }: { premium: boolean }) {
       )}
 
       <AddFood food={pick} onClose={() => setPick(null)} onAdded={() => (setPick(null), setQ(""))} />
+    </div>
+  );
+}
+
+function QuickAdd({ onPick }: { onPick: (f: any) => void }) {
+  const { data } = useQuery<any>("/food-logs/recent", 60_000);
+  const items: any[] = data?.items ?? [];
+  async function yesterday() {
+    haptic.tap();
+    try {
+      await api("POST", "/food-logs/copy-yesterday", {});
+      haptic.ok();
+      toast(t("copied_n"));
+      invalidate("/nutrition");
+      invalidate("/today");
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 402) go({ name: "paywall", from: "food" });
+      else toast(t(e instanceof ApiError && e.status === 404 ? "nothing_yesterday" : "error"));
+    }
+  }
+  if (!items.length) return null;
+  return (
+    <div className="mt12">
+      <div className="row between"><span className="caps">{t("recent_food")}</span><button className="small gold" onClick={yesterday}>↻ {t("as_yesterday")}</button></div>
+      <div className="chips mt8" style={{ flexWrap: "wrap" }}>
+        {items.map((x) => x.food && (
+          <button key={x.food.id} className="chip" onClick={() => (haptic.tap(), onPick(x.food))}>{L(x.food, "name")} · {Math.round(x.grams)} {t("g")}</button>
+        ))}
+      </div>
     </div>
   );
 }

@@ -63,6 +63,24 @@ function ExRow({ e }: { e: any }) {
   );
 }
 
+function FavButton({ id, fav }: { id: string; fav: boolean }) {
+  const [on, setOn] = useState(fav);
+  async function toggle() {
+    haptic.select();
+    setOn(!on);
+    try {
+      const r = await api<any>("POST", "/favorites/toggle", { exercise_id: id });
+      setOn(r.favorite);
+      toast(t(r.favorite ? "fav_added" : "fav_removed"));
+      invalidate("/favorites");
+    } catch {
+      setOn(on);
+      toast(t("error"));
+    }
+  }
+  return <button className="iconbtn" style={{ fontSize: 22, color: on ? "var(--gold)" : "var(--tx3)" }} aria-label={t("fav_tab")} onClick={toggle}>{on ? "♥" : "♡"}</button>;
+}
+
 export function ExerciseScreen({ slug }: { slug: string }) {
   const lang = useLang();
   const { data, error, loading, refetch } = useQuery<any>(`/exercises/${slug}`, 120_000);
@@ -85,7 +103,7 @@ export function ExerciseScreen({ slug }: { slug: string }) {
 
   return (
     <div className="screen full">
-      <TopBar title={L(e, "name")} />
+      <TopBar title={L(e, "name")} right={<FavButton id={e.id} fav={data.favorite} />} />
       <div className="card hero" style={{ padding: "18px 12px" }}>
         <div className="row" style={{ justifyContent: "space-around" }}>
           <div className="anim-move"><BodyFigure side={side} height={210} color={focusColorer(e.primary_muscle, e.secondary_muscles)} /></div>
