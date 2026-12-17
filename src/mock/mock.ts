@@ -336,10 +336,10 @@ route("GET", "/progress", () => ({
 }));
 route("GET", "/billing/plans", () => ({
   plans: [
-    { id: "standard_month", tier: 1, period_days: 30, price_uzs: 29000, price_stars: 120 },
-    { id: "standard_year", tier: 1, period_days: 365, price_uzs: 239000, price_stars: 960 },
-    { id: "premium_month", tier: 2, period_days: 30, price_uzs: 49000, price_stars: 200 },
-    { id: "premium_year", tier: 2, period_days: 365, price_uzs: 399000, price_stars: 1600 },
+    { id: "standard_month", tier: 1, period_days: 30, price_uzs: 39000, price_stars: 160 },
+    { id: "standard_year", tier: 1, period_days: 365, price_uzs: 312000, price_stars: 1280 },
+    { id: "premium_month", tier: 2, period_days: 30, price_uzs: 69000, price_stars: 280 },
+    { id: "premium_year", tier: 2, period_days: 365, price_uzs: 552000, price_stars: 2250 },
     { id: "individual_month", tier: 3, period_days: 30, price_uzs: 149000, price_stars: 600 },
   ],
   premium: premium(), tier: premium() ? 2 : 0, premium_until: st.premiumUntil, trial_available: !st.trialUsed,
