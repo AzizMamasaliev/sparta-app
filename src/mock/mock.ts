@@ -375,6 +375,20 @@ const fb: Any[] = [
 ];
 route("POST", "/events", () => ({ ok: true }));
 const favs = new Set<string>();
+route("GET", "/motivation/today", () => ({ quote: { id: 1, kind: "kick", text_uz: "Divan seni sevadi, lekin natija seni kutyapti. Tur! 🛋➡️💪", text_ru: "Диван тебя любит, но результат ждёт тебя. Вставай! 🛋➡️💪" } }));
+route("PATCH", "/motivation", () => ({ ok: true }));
+route("GET", "/rewards", () => {
+  const A: [string, string, string, string, string, number, string, number][] = [
+    ["streak_3", "Uchqun", "Искра", "fire", "streak", 3, "streak", 50], ["streak_7", "7 kun safda", "7 дней в строю", "fire", "streak", 7, "streak", 150],
+    ["streak_30", "Sparta 30", "Спарта 30", "shield", "streak", 30, "streak", 600], ["first_workout", "Birinchi qadam", "Первый шаг", "helmet", "workouts", 1, "train", 50],
+    ["workouts_10", "Jangchi", "Воин", "helmet", "workouts", 10, "train", 150], ["volume_10t", "10 tonna", "10 тонн", "weight", "volume", 10000, "train", 300],
+    ["food_week", "Toʻgʻri ovqat", "Чистая неделя", "bowl", "food_days", 7, "food", 150], ["invite_1", "Birinchi safdosh", "Первый соратник", "spears", "invites", 1, "friends", 100],
+    ["paid_1", "Tarafdor", "Сторонник", "star", "paid_months", 1, "loyal", 200],
+  ];
+  const m: Record<string, number> = { streak: st.stats.current_streak ?? 0, workouts: st.stats.workouts_total ?? 0, volume: Number(st.stats.volume_total_kg ?? 0), food_days: 0, invites: 0, paid_months: premium() ? 1 : 0 };
+  return { tier: premium() ? 2 : 0, fresh: [], metrics: m, items: A.map(([id, uz, ru, icon, metric, goal, grp, xp]) => ({ id, title_uz: uz, title_ru: ru, desc_uz: uz, desc_ru: ru, icon, metric, goal, grp, xp,
+    value: Math.min(m[metric] ?? 0, goal), earned_at: (m[metric] ?? 0) >= goal ? new Date().toISOString() : null, locked_tier: false })) };
+});
 route("GET", "/favorites", () => ({ items: [...favs].map((id) => exercises.find((x) => x.id === id)).filter(Boolean).map((e) => lock(e)), limit: premium() ? 30 : 5 }));
 route("POST", "/favorites/toggle", ({ body }) => (favs.has(body.exercise_id) ? favs.delete(body.exercise_id) : favs.add(body.exercise_id), { favorite: favs.has(body.exercise_id) }));
 route("GET", "/last-sets", () => ({ last: {} }));

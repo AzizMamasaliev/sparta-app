@@ -798,6 +798,45 @@ route("GET", "/progress", async ({ user }) => {
 });
 
 // ---------------------------------------------------------------------
+// Motivation of the day and rewards with progress
+// ---------------------------------------------------------------------
+route("GET", "/motivation/today", async ({ user }) => {
+  const quotes = (await db().from("motivation_quotes").select("id, kind, text_uz, text_ru").eq("is_active", true).order("id")).data ?? [];
+  if (!quotes.length) return { quote: null };
+  const day = Math.floor(Date.now() / 86400_000);
+  return { quote: quotes[(day + Number(user.tg_id)) % quotes.length], motivation: (user as UserRow & { motivation?: boolean }).motivation ?? true };
+});
+
+route("PATCH", "/motivation", async ({ user, body }) => {
+  await db().from("users").update({ motivation: !!body.on }).eq("id", user.id);
+  return { ok: true };
+});
+
+route("GET", "/rewards", async ({ user, tier }) => {
+  const sb = db();
+  const fresh = ((await sb.rpc("check_rewards", { p_user: user.id })).data ?? []) as string[];
+  const [all, mine, metrics] = await Promise.all([
+    sb.from("achievements").select("*").order("sort"),
+    sb.from("user_achievements").select("achievement_id, earned_at").eq("user_id", user.id),
+    sb.rpc("reward_metrics", { p_user: user.id }),
+  ]);
+  const got = new Map((mine.data ?? []).map((r: { achievement_id: string; earned_at: string }) => [r.achievement_id, r.earned_at]));
+  const m = (metrics.data ?? {}) as Record<string, number>;
+  return {
+    tier,
+    fresh,
+    metrics: m,
+    items: (all.data ?? []).map((a: Record<string, unknown>) => ({
+      ...a,
+      earned_at: got.get(a.id as string) ?? null,
+      value: a.metric ? Math.min(Number(m[a.metric as string] ?? 0), Number(a.goal ?? 0)) : got.has(a.id as string) ? 1 : 0,
+      goal: a.goal ?? 1,
+      locked_tier: Number(a.tier_min ?? 0) > tier,
+    })),
+  };
+});
+
+// ---------------------------------------------------------------------
 // Billing
 // ---------------------------------------------------------------------
 route("GET", "/billing/plans", async ({ premium, premiumUntil, user, tier }) => {

@@ -46,9 +46,9 @@ const T: Dict = {
   },
   help: {
     uz:
-      "Buyruqlar:\n/start — bosh menyu\n/about — SPARTA qanday ishlaydi\n/premium — Bepul va Premium farqi, tariflar\n/lang — tilni oʻzgartirish\n/help — yordam\n\nSavol yoki taklif boʻlsa — shu yerga yozing, albatta javob beramiz.",
+      "Buyruqlar:\n/start — bosh menyu\n/about — SPARTA qanday ishlaydi\n/premium — tariflar\n/partner — hamkor boʻlish (murabbiy, bloger, zal)\n/motivation — ertalabki motivatsiyani yoqish\n/lang — tilni oʻzgartirish\n/help — yordam\n\nSavol yoki taklif boʻlsa — shu yerga yozing, albatta javob beramiz.",
     ru:
-      "Команды:\n/start — главное меню\n/about — как работает SPARTA\n/premium — чем Free отличается от Premium, тарифы\n/lang — сменить язык\n/help — помощь\n\nЕсть вопрос или идея — напишите сюда, мы обязательно ответим.",
+      "Команды:\n/start — главное меню\n/about — как работает SPARTA\n/premium — чем Free отличается от Premium, тарифы\n/partner — стать партнёром (тренер, блогер, зал)\n/motivation — включить утреннюю мотивацию\n/lang — сменить язык\n/help — помощь\n\nЕсть вопрос или идея — напишите сюда, мы обязательно ответим.",
   },
   plan_ready: {
     uz: "Tayyor, {name}! Akkauntingiz va shaxsiy rejangiz yaratildi 🛡\n\n👤 {sex}, {age} yosh, {height} sm, {weight} kg\n🎯 Maqsad: {goal}\n\n🔥 Kaloriya: {kcal} kkal/kun\n🥩 Oqsil {p} g · 🧈 Yogʻ {f} g · 🍚 Uglevod {c} g\n💧 Suv: {water} L\n📏 TMI: {bmi}\n\n🏋️ Sizga mos dastur: «{program}»\n{note}\nIlovada: har kungi mashgʻulot, texnika, taymer va natijalar. Boshlang 👇",

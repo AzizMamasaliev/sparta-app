@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { api, invalidate, useQuery } from "../api";
 import { BodyFigure, heatColor } from "../BodyMap";
 import { fmt, L, t, useLang } from "../i18n";
@@ -39,6 +40,8 @@ export default function Today({ me }: { me: any }) {
           {me?.premium && <div className="tag gold" style={{ height: 32, padding: "0 10px" }}>PRO</div>}
         </div>
       </div>
+
+      <Motivation />
 
       <div className="card tight mt16">
         <div className="row between small">
@@ -180,5 +183,36 @@ function FavQuick() {
       <span className="grow"><b className="small">{t("fav_my")}</b><span className="xs dim" style={{ display: "block" }}>{ready.length} {t("fav_n")}</span></span>
       <Icon name="play" size={18} className="gold" />
     </button>
+  );
+}
+
+function Motivation() {
+  const lang = useLang();
+  const q = useQuery<any>("/motivation/today", 3 * 3600_000).data?.quote;
+  const key = "sp_motiv_" + new Date().toISOString().slice(0, 10);
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem(key) === "1";
+    } catch {
+      return false;
+    }
+  });
+  if (!q || hidden) return null;
+  const close = () => {
+    try {
+      localStorage.setItem(key, "1");
+    } catch { /* ignore */ }
+    setHidden(true);
+  };
+  const icon = q.kind === "compliment" ? "💛" : q.kind === "quote" ? "📜" : q.kind === "tip" ? "💡" : "⚡";
+  return (
+    <div className="card mt16 row" style={{ gap: 12, alignItems: "flex-start", background: "linear-gradient(135deg, rgba(217,168,91,.16), rgba(217,168,91,.03))", borderColor: "rgba(217,168,91,.35)" }}>
+      <span style={{ fontSize: 26 }}>{icon}</span>
+      <div className="grow">
+        <div className="xs gold" style={{ fontWeight: 700, letterSpacing: ".04em" }}>{lang === "ru" ? "ФРАЗА ДНЯ" : "KUN SOʻZI"}</div>
+        <p className="small mt4" style={{ lineHeight: 1.45 }}>{lang === "ru" ? q.text_ru : q.text_uz}</p>
+      </div>
+      <button className="xs dim" aria-label="close" onClick={close}>✕</button>
+    </div>
   );
 }

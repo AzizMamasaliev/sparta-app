@@ -248,7 +248,7 @@ function Result({ r, onDone }: { r: any; onDone: () => void }) {
                   <b className="ellipsis" style={{ display: "block" }}>{L(p, "title")}</b>
                   <span className="small muted">{p.weeks} {t("weeks")} · {p.days_per_week} {t("days_week")} · {p.minutes_per_day} {t("min")}</span>
                 </div>
-                {p.is_premium ? <span className="tag gold">Premium</span> : <span className="tag green">{t("free")}</span>}
+                {p.is_premium ? <span className="tag gold">🔒 {t("tier_1")}</span> : <span className="tag green">{t("free")}</span>}
               </div>
             ))}
           </div>

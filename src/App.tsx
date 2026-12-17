@@ -12,6 +12,7 @@ import { ExerciseScreen, MuscleScreen, ProgramScreen } from "./screens/Catalog";
 import Player from "./screens/Player";
 import Food from "./screens/Food";
 import Progress from "./screens/Progress";
+import Rewards from "./screens/Rewards";
 import Profile, { EditProfile, Paywall, Squads } from "./screens/Profile";
 import PartnerCabinet from "./screens/PartnerCabinet";
 import Admin, { AdminPartner, AdminUser, AdminUsersOf } from "./screens/Admin";
@@ -91,6 +92,7 @@ export default function App() {
       case "partner": screen = <PartnerCabinet />; break;
       case "adminUser": screen = <AdminUser key={top.id} id={top.id} />; break;
       case "adminPartner": screen = <AdminPartner key={top.id} id={top.id} />; break;
+      case "rewards": screen = <Rewards />; break;
       case "adminUsersOf": screen = <AdminUsersOf key={top.id} id={top.id} title={top.title} />; break;
     }
   } else {
@@ -99,7 +101,7 @@ export default function App() {
       progress: <Progress me={me} />, profile: <Profile me={me} />,
     }[tab];
   }
-  const hideTabs = top && ["player", "paywall", "exercise", "program", "editProfile", "admin", "partner", "adminUser", "adminPartner", "adminUsersOf"].includes(top.name);
+  const hideTabs = top && ["player", "paywall", "exercise", "program", "editProfile", "admin", "partner", "adminUser", "adminPartner", "adminUsersOf", "rewards"].includes(top.name);
 
   return (
     <div className="app">

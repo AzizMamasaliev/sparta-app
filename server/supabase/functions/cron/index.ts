@@ -166,7 +166,53 @@ async function hourly() {
       }
     }
   }
-  return { expired, surveys, inactive, reminders, trials, streaks, digest };
+  // 5) Daily motivation at 08:00 (users can switch it off with the button under the message)
+  let motivation = 0;
+  if (hour === 8) {
+    const quotes = ((await sb.from("motivation_quotes").select("id, text_uz, text_ru").eq("is_active", true).order("id")).data ?? []) as Row[];
+    if (quotes.length) {
+      const day = Math.floor(Date.now() / 86400_000);
+      const users = ((await sb.from("users").select("id, tg_id, lang, first_name").eq("notify", true).eq("motivation", true)
+        .eq("blocked_bot", false).limit(5000)).data ?? []) as Row[];
+      const app = await openAppButton("💪 SPARTA");
+      for (const u of users) {
+        const q = quotes[(day + Number(u.tg_id)) % quotes.length];
+        const ru = u.lang === "ru";
+        const kb = [...(app?.inline_keyboard ?? []), [{ text: ru ? "🔕 Не присылать мотивацию" : "🔕 Motivatsiya yubormang", callback_data: "motiv:off" }]];
+        const text = `${ru ? "☀️ Доброе утро" : "☀️ Xayrli tong"}${u.first_name ? ", " + u.first_name : ""}!\n\n${ru ? q.text_ru : q.text_uz}`;
+        if (await notifyOnce(u, "motivation", text, { inline_keyboard: kb })) motivation++;
+      }
+    }
+  }
+
+  // 6) Partner outreach: 5 ready messages to the owner on weekdays at 13:00
+  let outreach = 0;
+  if (hour === 13 && weekday <= 5) {
+    const today = todayTashkent();
+    const done = (await sb.from("outreach_queue").select("id", { count: "exact", head: true }).eq("sent_on", today)).count ?? 0;
+    if (done === 0) {
+      const rows = ((await sb.from("outreach_queue").select("*").eq("status", "new").order("id").limit(5)).data ?? []) as Row[];
+      const left = (await sb.from("outreach_queue").select("id", { count: "exact", head: true }).eq("status", "new")).count ?? 0;
+      const chats = await adminChatIds();
+      if (rows.length) {
+        for (const chat of chats) {
+          await tg("sendMessage", { chat_id: chat, text: `📨 Партнёры на сегодня: ${rows.length} сообщений (≈5 минут).\nКопируйте текст и отправляйте в Instagram, затем отмечайте кнопкой. Осталось в списке: ${left}.` }).catch(() => {});
+        }
+        for (const r of rows) {
+          const kb = { inline_keyboard: [[{ text: "✅ Отправил", callback_data: `out:done:${r.id}` }, { text: "⏭ Пропустить", callback_data: `out:skip:${r.id}` }],
+            [{ text: "💬 Ответил", callback_data: `out:replied:${r.id}` }, { text: "🤝 Подключился", callback_data: `out:joined:${r.id}` }]] };
+          const head = `👤 ${r.name} · ${r.kind === "gym" ? "зал" : r.kind === "blogger" ? "блогер" : "тренер"}${r.city ? " · " + r.city : ""}\n📍 ${r.contact ?? "—"}${String(r.contact ?? "").startsWith("@") ? `\nhttps://instagram.com/${String(r.contact).slice(1)}` : ""}`;
+          for (const chat of chats) {
+            await tg("sendMessage", { chat_id: chat, text: head, disable_web_page_preview: true }).catch(() => {});
+            await tg("sendMessage", { chat_id: chat, text: r.message, reply_markup: kb }).catch(() => {});
+          }
+          await sb.from("outreach_queue").update({ status: "sent_to_owner", sent_on: today, updated_at: new Date().toISOString() }).eq("id", r.id);
+          outreach++;
+        }
+      }
+    }
+  }
+  return { expired, surveys, inactive, reminders, trials, streaks, digest, motivation, outreach };
 }
 
 async function weekly() {
@@ -227,6 +273,21 @@ async function weekly() {
       await notifyOnce(u, "weekly_report", t("weekly_report", u.lang, { workouts: a.n, volume: Math.round(a.vol), xp, weight }), "SPARTA")
     ) reports++;
   }
+  // Owner: weekly summary of partner outreach and growth
+  const oq = ((await sb.from("outreach_queue").select("status, updated_at")).data ?? []) as Row[];
+  const wk = (r: Row) => r.updated_at >= weekAgo;
+  const cnt = (st: string[], recent = true) => oq.filter((r) => st.includes(r.status) && (!recent || wk(r))).length;
+  const [newUsers, newPartners, paid] = await Promise.all([
+    sb.from("users").select("id", { count: "exact", head: true }).gte("created_at", weekAgo),
+    sb.from("partners").select("id", { count: "exact", head: true }).gte("created_at", weekAgo),
+    sb.from("payments").select("id", { count: "exact", head: true }).eq("status", "paid").gte("paid_at", weekAgo),
+  ]);
+  const summary = `📊 Итог недели SPARTA\n\n` +
+    `Партнёрам отправлено: ${cnt(["done", "replied", "joined"])}\nОтветили: ${cnt(["replied", "joined"])}\nПодключились: ${cnt(["joined"])}\n` +
+    `В очереди осталось: ${cnt(["new"], false)}\n\nНовых пользователей: ${newUsers.count ?? 0}\nНовых партнёров: ${newPartners.count ?? 0}\nОплат: ${paid.count ?? 0}\n\n` +
+    `Подробности — в админ-панели.`;
+  for (const chat of await adminChatIds()) await tg("sendMessage", { chat_id: chat, text: summary }).catch(() => {});
+
   return { boards, reports };
 }
 

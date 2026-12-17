@@ -133,7 +133,7 @@ export function ExerciseScreen({ slug }: { slug: string }) {
         <span className="tag gold">{mName(e.primary_muscle)}</span>
         <span className="tag">{t(LEVEL_KEY[e.level])}</span>
         <span className="tag">{t(PLACE_KEY[e.place])}</span>
-        {e.is_premium && <span className="tag gold">Premium</span>}
+        {e.is_premium && <span className="tag gold">🔒 {t("tier_1")}</span>}
       </div>
       <button className={"favbtn mt12" + (f.on ? " on" : "")} onClick={f.toggle}>
         <span key={f.pop} className={"h" + (f.pop ? " heart-pop" : "")}>{f.on ? "♥" : "♡"}</span>{t(f.on ? "fav_in" : "fav_add_btn")}
@@ -228,7 +228,7 @@ export function ProgramScreen({ slug }: { slug: string }) {
       <TopBar title={L(p, "title")} />
       <div className="card hero">
         <div className="row" style={{ gap: 6 }}>
-          {p.is_premium ? <span className="tag gold">Premium</span> : <span className="tag green">{t("free")}</span>}
+          {p.is_premium ? <span className="tag gold">🔒 {t("tier_1")}</span> : <span className="tag green">{t("free")}</span>}
           {active && <span className="tag green">{t("program_active")}</span>}
         </div>
         <h1 className="mt8" style={{ fontSize: 24 }}>{L(p, "title")}</h1>
