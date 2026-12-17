@@ -111,6 +111,7 @@ export async function upsertTgUser(
   }
   const user = must(ins, "user.insert") as UserRow;
   await sb.from("user_stats").insert({ user_id: user.id });
+  if (referrer_id) await sb.rpc("check_rewards", { p_user: referrer_id }); // invite rewards for the friend who invited
   await track(user, "signup", { source: src?.source ?? "organic", channel: src?.channel ?? null, start: startParam ?? null });
   return { user, isNew: true };
 }
