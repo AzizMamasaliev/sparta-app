@@ -118,7 +118,7 @@ export async function activatePayment(args: {
     const u = (await sb.from("users").select("tg_id, first_name, username").eq("id", args.userId).maybeSingle()).data;
     const who = [u?.first_name, u?.username ? "@" + u.username : null].filter(Boolean).join(" ");
     for (const chat of await adminChatIds()) {
-      await tg("sendMessage", { chat_id: chat, text: `🏅 Новый клиент «Индивидуальный»: ${who || u?.tg_id}\nНазначьте ему тренера и свяжитесь в течение дня.` }).catch(() => {});
+      await tg("sendMessage", { chat_id: chat, text: `🏅 Новый клиент VIP: ${who || u?.tg_id}\nНазначьте ему тренера и свяжитесь в течение дня.` }).catch(() => {});
     }
   }
 

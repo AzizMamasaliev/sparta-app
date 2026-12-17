@@ -251,7 +251,7 @@ const D = {
   tier_0: ["Bepul", "Бесплатный"],
   tier_1: ["Standart", "Стандарт"],
   tier_2: ["Premium", "Премиум"],
-  tier_3: ["Individual", "Индивидуальный"],
+  tier_3: ["VIP", "VIP"],
   pw_your: ["Sizning tarifingiz", "Ваш тариф"],
   pw_until: ["gacha", "до"],
   pw_popular: ["Mashhur", "Популярный"],
