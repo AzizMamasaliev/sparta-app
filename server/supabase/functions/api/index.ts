@@ -33,6 +33,8 @@ const EQUIPMENT = [
 interface Ctx {
   user: UserRow;
   premium: boolean;
+  /** 0 = free, 1 = Standard, 2 = Premium, 3 = Individual */
+  tier: number;
   premiumUntil: string | null;
   params: Record<string, string>;
   query: URLSearchParams;
@@ -53,7 +55,7 @@ function route(method: string, path: string, handler: Handler, admin = false) {
 // ---------------------------------------------------------------------
 // Me & profile
 // ---------------------------------------------------------------------
-route("GET", "/me", async ({ user, premium, premiumUntil }) => {
+route("GET", "/me", async ({ user, premium, premiumUntil, tier }) => {
   const sb = db();
   const [profile, stats, program] = await Promise.all([
     sb.from("profiles").select("*").eq("user_id", user.id).maybeSingle(),
@@ -64,7 +66,7 @@ route("GET", "/me", async ({ user, premium, premiumUntil }) => {
     ).maybeSingle(),
   ]);
   const partner = (await sb.from("partners").select("id, name, code").eq("user_id", user.id).eq("is_active", true).maybeSingle()).data;
-  return { user, profile: profile.data, stats: stats.data, active_program: program.data, premium, premium_until: premiumUntil, partner };
+  return { user, profile: profile.data, stats: stats.data, active_program: program.data, premium, tier, premium_until: premiumUntil, partner };
 });
 
 // ---------------------------------------------------------------------
@@ -282,13 +284,14 @@ route("GET", "/exercises/:slug", async ({ user, premium, params }) => {
 // Favorites ("Мой комплекс") and last used weights
 // ---------------------------------------------------------------------
 const FAV_COLS = "id, slug, name_uz, name_ru, primary_muscle, unit, place, equipment, thumb_url, is_premium";
-route("GET", "/favorites", async ({ user, premium }) => {
+route("GET", "/favorites", async ({ user, premium, tier }) => {
   const rows = must(await db().from("favorites").select(`position, created_at, exercises(${FAV_COLS})`).eq("user_id", user.id)
     .order("position").order("created_at"), "favorites") as Array<{ exercises: Record<string, unknown> | null }>;
-  return { items: rows.map((r) => r.exercises).filter(Boolean).map((e) => lockExercise(e as never, premium)) };
+  return { items: rows.map((r) => r.exercises).filter(Boolean).map((e) => lockExercise(e as never, premium)), limit: FAV_LIMIT[tier] };
 });
 
-route("POST", "/favorites/toggle", async ({ user, body }) => {
+const FAV_LIMIT = [5, 15, 30, 30];
+route("POST", "/favorites/toggle", async ({ user, body, tier }) => {
   const sb = db();
   const exId = String(body.exercise_id ?? "");
   const has = (await sb.from("favorites").select("exercise_id").eq("user_id", user.id).eq("exercise_id", exId).maybeSingle()).data;
@@ -297,7 +300,10 @@ route("POST", "/favorites/toggle", async ({ user, body }) => {
     return { favorite: false };
   }
   const count = (await sb.from("favorites").select("exercise_id", { count: "exact", head: true }).eq("user_id", user.id)).count ?? 0;
-  if (count >= 30) throw new HttpError(422, "too_many_favorites");
+  if (count >= FAV_LIMIT[tier]) {
+    await track(user, "free_limit_hit", { feature: "favorites", tier });
+    throw new HttpError(402, "favorites_limit");
+  }
   const ins = await sb.from("favorites").insert({ user_id: user.id, exercise_id: exId, position: count });
   if (ins.error?.code === "23503") throw new HttpError(404, "exercise_not_found");
   must(ins, "fav.add");
@@ -584,6 +590,7 @@ route("POST", "/workouts/:id/finish", async ({ user, params, body }) => {
   await give("streak_7", streak >= 7);
   await give("streak_30", streak >= 30);
   await give("volume_10t", Number(st.volume_total_kg) + volume >= 10000);
+  for (const id of ((await sb.rpc("check_rewards", { p_user: user.id })).data ?? []) as string[]) if (!earned.includes(id)) earned.push(id);
 
   // Advance the program
   if (w.program_day_id) await advanceProgram(user.id, w.program_day_id);
@@ -675,8 +682,12 @@ route("GET", "/food-logs/recent", async ({ user }) => {
 });
 
 /** Copy yesterday's diary (or one meal of it) to today. */
-route("POST", "/food-logs/copy-yesterday", async ({ user, premium, body }) => {
+route("POST", "/food-logs/copy-yesterday", async ({ user, premium, tier, body }) => {
   const sb = db();
+  if (tier < 2) {
+    await track(user, "free_limit_hit", { feature: "food_copy", tier });
+    throw new HttpError(402, "tier_required");
+  }
   const today = todayTashkent();
   const y = new Date(new Date(today + "T12:00:00Z").getTime() - 86400_000).toISOString().slice(0, 10);
   let q = sb.from("food_logs").select("food_id, custom_name, meal, grams, kcal, protein_g, fat_g, carbs_g").eq("user_id", user.id).eq("logged_on", y);
@@ -789,10 +800,10 @@ route("GET", "/progress", async ({ user }) => {
 // ---------------------------------------------------------------------
 // Billing
 // ---------------------------------------------------------------------
-route("GET", "/billing/plans", async ({ premium, premiumUntil, user }) => {
+route("GET", "/billing/plans", async ({ premium, premiumUntil, user, tier }) => {
   const plans = must(await db().from("subscription_plans").select("*").eq("is_active", true).order("sort"), "plans");
   const usedTrial = ((await db().from("subscriptions").select("id", { count: "exact", head: true }).eq("user_id", user.id)).count ?? 0) > 0;
-  return { plans, premium, premium_until: premiumUntil, trial_available: !usedTrial, pay_site: Deno.env.get("PAY_SITE_URL") ?? null };
+  return { plans, premium, tier, premium_until: premiumUntil, trial_available: !usedTrial, pay_site: Deno.env.get("PAY_SITE_URL") ?? null };
 });
 
 route("POST", "/billing/stars-invoice", async ({ user, body }) => {
@@ -1123,7 +1134,8 @@ Deno.serve(async (req) => {
     const { user } = await upsertTgUser(initData.user, initData.start_param);
     if (match.admin && !user.is_admin) throw new HttpError(403, "forbidden");
 
-    const until = await premiumUntil(user.id);
+    const [until, tierRes] = await Promise.all([premiumUntil(user.id), db().rpc("user_tier", { p_user: user.id })]);
+    const tier = Number(tierRes.data ?? 0);
     const m = match.pattern.exec(path)!;
     const params = Object.fromEntries(match.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
     const body = await readJson(req);
@@ -1132,7 +1144,8 @@ Deno.serve(async (req) => {
       params,
       body,
       query: url.searchParams,
-      premium: !!until && new Date(until) > new Date(),
+      premium: tier >= 1,
+      tier,
       premiumUntil: until,
     });
     return json(result);

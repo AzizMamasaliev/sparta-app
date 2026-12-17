@@ -123,7 +123,7 @@ p { margin: 0; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes up { from { transform: translateY(100%); } }
 
-.toast { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); z-index: 60; background: var(--s3); border: 1px solid var(--line); padding: 12px 18px; border-radius: 14px; font-weight: 600; font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.4); animation: in .2s; max-width: 92vw; }
+.toast { position: fixed; left: 0; right: 0; margin: 0 auto; width: fit-content; top: 16px; z-index: 60; text-align: center; background: var(--s3); border: 1px solid var(--line); padding: 12px 18px; border-radius: 14px; font-weight: 600; font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.4); animation: in .2s; max-width: 92vw; }
 
 .skeleton { background: linear-gradient(90deg, var(--s1), var(--s2), var(--s1)); background-size: 200% 100%; animation: sk 1.2s infinite; border-radius: var(--r); }
 @keyframes sk { to { background-position: -200% 0; } }
@@ -158,3 +158,19 @@ select.input { appearance: none; }
 .stars button { font-size: 28px; line-height: 1; color: var(--s3); }
 .stars button.on { color: var(--gold); }
 textarea.input { min-height: 110px; padding-top: 12px; resize: vertical; font: inherit; }
+
+.favbtn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 46px; border-radius: 14px; font-weight: 700; font-size: 15px; border: 1.5px solid var(--gold); color: var(--gold); background: transparent; transition: background .15s, color .15s, transform .1s; }
+.favbtn.on { background: var(--gold); color: #111; }
+.favbtn:active { transform: scale(.97); }
+.favbtn .h { font-size: 20px; line-height: 1; }
+.heart-pop { animation: heartpop .35s; }
+@keyframes heartpop { 40% { transform: scale(1.35); } }
+.chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.chip { flex: none; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--s2); font-size: 13px; font-weight: 600; color: var(--tx2); }
+.chip.on { border-color: var(--gold); color: var(--gold); background: rgba(217,168,91,.12); }
+.tiers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tiercard { position: relative; padding: 12px 6px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--s2); text-align: center; }
+.tiercard.on { border-color: var(--gold); background: rgba(217,168,91,.1); }
+.tiercard b { display: block; font-size: 14px; }
+.tiercard .pr { font-size: 12px; color: var(--tx2); margin-top: 4px; }
+.tiercard .badge { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); background: var(--gold); color: #111; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }

@@ -44,17 +44,17 @@ export default function Profile({ me }: { me: any }) {
       </div>
 
       <div className="card mt12 row between">
-        {me?.premium ? (
-          <>
-            <span><b className="gold">Premium</b><div className="xs muted">{t("premium_until")} {new Date(me.premium_until).toLocaleDateString(lang === "ru" ? "ru-RU" : "uz-UZ")}</div></span>
-            <span style={{ fontSize: 26 }}>⭐</span>
-          </>
-        ) : (
-          <>
-            <span><b>{t("free")}</b><div className="xs muted">{t("pw_sub")}</div></span>
-            <button className="btn gold sm" onClick={() => go({ name: "paywall", from: "profile" })}>Premium</button>
-          </>
-        )}
+        <span>
+          <b className={me?.tier ? "gold" : ""}>{t(("tier_" + (me?.tier ?? 0)) as Key)}</b>
+          <div className="xs muted">
+            {me?.tier && me?.premium_until && new Date(me.premium_until).getFullYear() < 2090
+              ? `${t("premium_until")} ${new Date(me.premium_until).toLocaleDateString(lang === "ru" ? "ru-RU" : "uz-UZ")}`
+              : me?.tier ? "∞" : t("pw_sub")}
+          </div>
+        </span>
+        {(me?.tier ?? 0) < 3 ? (
+          <button className="btn gold sm" onClick={() => go({ name: "paywall", from: "profile" })}>{t(me?.tier ? "pw_upgrade" : "pw_choose")}</button>
+        ) : <span style={{ fontSize: 26 }}>🏅</span>}
       </div>
 
       {p && (
@@ -167,18 +167,48 @@ function Promo({ open, onClose }: { open: boolean; onClose: () => void }) {
   );
 }
 
+const TIER_FEATS: Record<number, [string, string][]> = {
+  1: [
+    ["Barcha mashqlar va texnika tahlili", "Все упражнения с разбором техники"],
+    ["Barcha dasturlar: uy, hovli, zal, ozish, massa", "Все программы: дом, двор, зал, похудение, масса"],
+    ["Cheklovsiz ovqat kundaligi", "Дневник питания без ограничений"],
+    ["15 ta sevimli mashq", "15 упражнений в избранном"],
+    ["Otryadlar va challenjlar", "Отряды и челленджи"],
+  ],
+  2: [
+    ["Standartdagi hammasi", "Всё из Стандарта"],
+    ["«Kechagidek yozish» — ovqat 1 bosishda", "«Записать как вчера» — еда в одно касание"],
+    ["30 ta sevimli mashq", "30 упражнений в избранном"],
+    ["Eksklyuziv mukofotlar: 100 mashgʻulot, 100 tonna", "Эксклюзивные награды: 100 тренировок, 100 тонн"],
+    ["Yangi funksiyalar birinchi boʻlib", "Новые функции — первыми"],
+  ],
+  3: [
+    ["Premiumdagi hammasi", "Всё из Премиума"],
+    ["Shaxsiy murabbiy sizni olib boradi", "Личное ведение тренером"],
+    ["Murabbiydan dastur va ovqatlanish rejasi", "Программа и план питания от тренера"],
+    ["Natijalaringizni murabbiy kuzatadi", "Тренер следит за Вашими результатами"],
+    ["Murabbiy 1 kun ichida bogʻlanadi", "Тренер свяжется в течение дня"],
+  ],
+};
+
 export function Paywall({ from }: { from: string }) {
   const lang = useLang();
   const { data } = useQuery<any>("/billing/plans", 30_000);
-  const [plan, setPlan] = useState("premium_year");
+  const myTier: number = data?.tier ?? 0;
+  const [tier, setTier] = useState<number | null>(null);
+  const [plan, setPlan] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [ok, setOk] = useState(false);
   const plans: any[] = data?.plans ?? [];
-  const sel = plans.find((p) => p.id === plan);
+  const selTier = tier ?? Math.min(3, Math.max(2, myTier + 1));
+  const tierPlans = plans.filter((p) => (p.tier ?? 2) === selTier).sort((a, b) => b.period_days - a.period_days);
+  const sel = tierPlans.find((p) => p.id === plan) ?? tierPlans[0];
+  const monthly = (tr: number) => plans.find((p) => (p.tier ?? 2) === tr && p.period_days < 365);
+  const ix = lang === "ru" ? 1 : 0;
   useEffect(() => {
     api("POST", "/events", { kind: "paywall_view", props: { from } }).catch(() => {});
   }, [from]);
 
-  const [ok, setOk] = useState(false);
   async function done(msg: string) {
     haptic.ok();
     toast(msg);
@@ -197,12 +227,12 @@ export function Paywall({ from }: { from: string }) {
     }
   }
   async function buy() {
+    if (!sel) return;
     setBusy(true);
     try {
-      const { link } = await api<any>("POST", "/billing/stars-invoice", { plan_id: plan });
+      const { link } = await api<any>("POST", "/billing/stars-invoice", { plan_id: sel.id });
       const status = link.startsWith("mock://") ? "paid" : await openInvoice(link);
       if (status === "paid") {
-        // the bot webhook grants Premium; give it a moment, then refresh
         await new Promise((r) => setTimeout(r, 1500));
         await done(t("pw_ok"));
       }
@@ -213,7 +243,7 @@ export function Paywall({ from }: { from: string }) {
     }
   }
 
-  if (ok || data?.premium) {
+  if (ok) {
     return (
       <div className="screen full center">
         <TopBar />
@@ -225,38 +255,68 @@ export function Paywall({ from }: { from: string }) {
     );
   }
 
+  const tierKey = (n: number) => ("tier_" + n) as Key;
+  const have = myTier >= selTier;
   return (
     <div className="screen full">
       <TopBar />
       <div className="center">
-        <div style={{ fontSize: 56 }}>🛡</div>
-        <h1 className="mt8">{t("pw_title")}</h1>
-        <p className="muted mt8">{t("pw_sub")}</p>
+        <div style={{ fontSize: 48 }}>🛡</div>
+        <h1 className="mt8">{t(myTier ? "pw_upgrade" : "pw_choose")}</h1>
+        <p className="small muted mt8">
+          {t("pw_your")}: <b className={myTier ? "gold" : ""}>{t(tierKey(myTier))}</b>
+          {myTier > 0 && data?.premium_until && new Date(data.premium_until).getFullYear() < 2090 &&
+            ` · ${t("pw_until")} ${new Date(data.premium_until).toLocaleDateString(lang === "ru" ? "ru-RU" : "uz-UZ")}`}
+        </p>
       </div>
-      <div className="card mt16 col" style={{ gap: 12 }}>
-        {(["pw_f1", "pw_f2", "pw_f3", "pw_f4", "pw_f5"] as const).map((k) => (
-          <div key={k} className="row"><span className="tag gold" style={{ padding: 4 }}><Icon name="check" size={14} /></span><span>{t(k)}</span></div>
-        ))}
-      </div>
-      <div className="col mt16">
-        {plans.map((p) => {
-          const yearly = p.period_days >= 365;
+      <div className="tiers mt16">
+        {[1, 2, 3].map((n) => {
+          const m = monthly(n);
           return (
-            <button key={p.id} className={"opt" + (plan === p.id ? " on" : "")} onClick={() => (haptic.select(), setPlan(p.id))}>
-              <span className="grow">
-                <span className="row" style={{ gap: 8 }}><b>{t(yearly ? "pw_year" : "pw_month")}</b>{yearly && <span className="tag green">{t("pw_save")}</span>}</span>
-                <span className="small muted">{fmt(p.price_uzs)} {lang === "uz" ? "soʻm" : "сум"}{yearly && ` · ≈${fmt(Math.round(p.price_uzs / 12 / 1000) * 1000)} ${t("pw_per_month")}`}</span>
-              </span>
-              <b className="gold">⭐ {p.price_stars}</b>
-              <span className="check">{plan === p.id && <Icon name="check" size={14} />}</span>
+            <button key={n} className={"tiercard" + (selTier === n ? " on" : "")} onClick={() => (haptic.select(), setTier(n), setPlan(null))}>
+              {n === 2 && <span className="badge">{t("pw_popular")}</span>}
+              <b>{t(tierKey(n))}</b>
+              <div className="pr">{m ? `${fmt(m.price_uzs)}` : "—"}<br />{lang === "uz" ? "soʻm/oy" : "сум/мес"}</div>
+              {myTier === n && <div className="xs green mt4">✓</div>}
             </button>
           );
         })}
       </div>
+      <div className="card mt12 col" style={{ gap: 10 }}>
+        {(TIER_FEATS[selTier] ?? []).map((f) => (
+          <div key={f[0]} className="row"><span className="tag gold" style={{ padding: 4 }}><Icon name="check" size={14} /></span><span className="small">{f[ix]}</span></div>
+        ))}
+      </div>
+      {!have && (
+        <div className="col mt12">
+          {tierPlans.map((p) => {
+            const yearly = p.period_days >= 365;
+            return (
+              <button key={p.id} className={"opt" + (sel?.id === p.id ? " on" : "")} onClick={() => (haptic.select(), setPlan(p.id))}>
+                <span className="grow">
+                  <span className="row" style={{ gap: 8 }}><b>{t(yearly ? "pw_year" : "pw_month")}</b>{yearly && <span className="tag green">{t("pw_save")}</span>}</span>
+                  <span className="small muted">{fmt(p.price_uzs)} {lang === "uz" ? "soʻm" : "сум"}{yearly && ` · ≈${fmt(Math.round(p.price_uzs / 12 / 1000) * 1000)} ${t("pw_per_month")}`}</span>
+                </span>
+                <b className="gold">⭐ {p.price_stars}</b>
+                <span className="check">{sel?.id === p.id && <Icon name="check" size={14} />}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       <p className="xs dim center mt12">{t("pw_note")}</p>
+      <div style={{ height: 140 }} />
       <div className="bottom-cta" style={{ flexDirection: "column", alignItems: "center", gap: 6 }}>
-        {data?.trial_available && <button className="btn gold" disabled={busy} onClick={trial}>{t("pw_trial")}</button>}
-        <button className={"btn " + (data?.trial_available ? "dark" : "gold")} disabled={busy || !sel} onClick={buy}>{t("pw_buy")} · ⭐ {sel?.price_stars ?? ""}</button>
+        {have ? (
+          <button className="btn dark" disabled>{t("pw_have")}</button>
+        ) : (
+          <>
+            {data?.trial_available && myTier === 0 && <button className="btn gold" disabled={busy} onClick={trial}>{t("pw_trial")}</button>}
+            <button className={"btn " + (data?.trial_available && myTier === 0 ? "dark" : "gold")} disabled={busy || !sel} onClick={buy}>
+              {t(tierKey(selTier))} · ⭐ {sel?.price_stars ?? ""}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

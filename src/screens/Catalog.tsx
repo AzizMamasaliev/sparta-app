@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { api, invalidate, useQuery } from "../api";
+import { useEffect, useState } from "react";
+import { api, ApiError, invalidate, useQuery } from "../api";
 import { BodyFigure, focusColorer, MUSCLE_SIDE } from "../BodyMap";
 import { L, t, useLang, type Key } from "../i18n";
 import { dayToItems, dose, MUSCLE_EMOJI } from "../lib";
@@ -63,28 +63,45 @@ function ExRow({ e }: { e: any }) {
   );
 }
 
-function FavButton({ id, fav }: { id: string; fav: boolean }) {
+function useFav(id: string, fav: boolean) {
   const [on, setOn] = useState(fav);
+  const [pop, setPop] = useState(0);
+  useEffect(() => setOn(fav), [fav, id]);
   async function toggle() {
     haptic.select();
-    setOn(!on);
+    const prev = on;
+    setOn(!prev);
+    setPop((n) => n + 1);
     try {
       const r = await api<any>("POST", "/favorites/toggle", { exercise_id: id });
       setOn(r.favorite);
       toast(t(r.favorite ? "fav_added" : "fav_removed"));
       invalidate("/favorites");
-    } catch {
-      setOn(on);
-      toast(t("error"));
+      invalidate("/exercises/");
+    } catch (e) {
+      setOn(prev);
+      if (e instanceof ApiError && e.status === 402) {
+        toast(t("fav_limit"));
+        go({ name: "paywall", from: "favorites" });
+      } else toast(t("error"));
     }
   }
-  return <button className="iconbtn" style={{ fontSize: 22, color: on ? "var(--gold)" : "var(--tx3)" }} aria-label={t("fav_tab")} onClick={toggle}>{on ? "♥" : "♡"}</button>;
+  return { on, pop, toggle };
+}
+
+function FavTop({ f }: { f: ReturnType<typeof useFav> }) {
+  return (
+    <button key={f.pop} className={"iconbtn" + (f.pop ? " heart-pop" : "")} style={{ fontSize: 26, color: f.on ? "var(--gold)" : "var(--tx2)" }} aria-label={t("fav_tab")} onClick={f.toggle}>
+      {f.on ? "♥" : "♡"}
+    </button>
+  );
 }
 
 export function ExerciseScreen({ slug }: { slug: string }) {
   const lang = useLang();
   const { data, error, loading, refetch } = useQuery<any>(`/exercises/${slug}`, 120_000);
   const cat = useQuery<any>("/catalog", 600_000).data;
+  const f = useFav(data?.exercise?.id ?? "", !!data?.favorite);
   if (loading && !data) return <div className="screen"><TopBar /><Loading /></div>;
   if (error && !data) return <div className="screen"><TopBar /><ErrorBox onRetry={refetch} /></div>;
   const e = data.exercise;
@@ -103,7 +120,7 @@ export function ExerciseScreen({ slug }: { slug: string }) {
 
   return (
     <div className="screen full">
-      <TopBar title={L(e, "name")} right={<FavButton id={e.id} fav={data.favorite} />} />
+      <TopBar title={L(e, "name")} right={<FavTop f={f} />} />
       <div className="card hero" style={{ padding: "18px 12px" }}>
         <div className="row" style={{ justifyContent: "space-around" }}>
           <div className="anim-move"><BodyFigure side={side} height={210} color={focusColorer(e.primary_muscle, e.secondary_muscles)} /></div>
@@ -118,6 +135,9 @@ export function ExerciseScreen({ slug }: { slug: string }) {
         <span className="tag">{t(PLACE_KEY[e.place])}</span>
         {e.is_premium && <span className="tag gold">Premium</span>}
       </div>
+      <button className={"favbtn mt12" + (f.on ? " on" : "")} onClick={f.toggle}>
+        <span key={f.pop} className={"h" + (f.pop ? " heart-pop" : "")}>{f.on ? "♥" : "♡"}</span>{t(f.on ? "fav_in" : "fav_add_btn")}
+      </button>
 
       {data.caution && (
         <div className="card tight mt12 row" style={{ borderColor: "rgba(224,73,60,.4)", background: "rgba(224,73,60,.08)" }}>

@@ -167,7 +167,7 @@ function route(method: string, path: string, h: H) {
 
 route("GET", "/me", () => ({
   user: { ...st.user, is_admin: new URLSearchParams(location.search).has("admin") },
-  partner: new URLSearchParams(location.search).has("partner") ? { id: "t1", name: "Алишер Каримов", code: "ALISHER" } : null, profile: st.profile, stats: st.stats, premium: premium(), premium_until: st.premiumUntil,
+  partner: new URLSearchParams(location.search).has("partner") ? { id: "t1", name: "Алишер Каримов", code: "ALISHER" } : null, profile: st.profile, stats: st.stats, premium: premium(), tier: premium() ? 2 : 0, premium_until: st.premiumUntil,
   active_program: st.up ? { ...st.up, programs: programs.find((p) => p.id === st.up.program_id) } : null,
 }));
 route("POST", "/lang", ({ body }) => ((st.user.lang = body.lang), { ok: true }));
@@ -336,10 +336,13 @@ route("GET", "/progress", () => ({
 }));
 route("GET", "/billing/plans", () => ({
   plans: [
-    { id: "premium_month", title_uz: "Premium — 1 oy", title_ru: "Premium — 1 месяц", period_days: 30, price_uzs: 49000, price_stars: 200 },
-    { id: "premium_year", title_uz: "Premium — 1 yil", title_ru: "Premium — 1 год", period_days: 365, price_uzs: 399000, price_stars: 1600 },
+    { id: "standard_month", tier: 1, period_days: 30, price_uzs: 29000, price_stars: 120 },
+    { id: "standard_year", tier: 1, period_days: 365, price_uzs: 239000, price_stars: 960 },
+    { id: "premium_month", tier: 2, period_days: 30, price_uzs: 49000, price_stars: 200 },
+    { id: "premium_year", tier: 2, period_days: 365, price_uzs: 399000, price_stars: 1600 },
+    { id: "individual_month", tier: 3, period_days: 30, price_uzs: 149000, price_stars: 600 },
   ],
-  premium: premium(), premium_until: st.premiumUntil, trial_available: !st.trialUsed,
+  premium: premium(), tier: premium() ? 2 : 0, premium_until: st.premiumUntil, trial_available: !st.trialUsed,
 }));
 route("POST", "/billing/trial", () => {
   if (st.trialUsed) throw new ApiError(409, "trial_already_used");
@@ -372,7 +375,7 @@ const fb: Any[] = [
 ];
 route("POST", "/events", () => ({ ok: true }));
 const favs = new Set<string>();
-route("GET", "/favorites", () => ({ items: [...favs].map((id) => exercises.find((x) => x.id === id)).filter(Boolean).map((e) => lock(e)) }));
+route("GET", "/favorites", () => ({ items: [...favs].map((id) => exercises.find((x) => x.id === id)).filter(Boolean).map((e) => lock(e)), limit: premium() ? 30 : 5 }));
 route("POST", "/favorites/toggle", ({ body }) => (favs.has(body.exercise_id) ? favs.delete(body.exercise_id) : favs.add(body.exercise_id), { favorite: favs.has(body.exercise_id) }));
 route("GET", "/last-sets", () => ({ last: {} }));
 route("GET", "/food-logs/recent", () => ({ items: [] }));

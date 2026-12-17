@@ -64,10 +64,11 @@ const T: Dict = {
   },
   premium_intro: {
     uz:
-      "SPARTA Premium — natija uchun hammasi ⭐\n\nBepul (doimiy):\n✅ Anketa, kaloriya, BJU va suv hisobi\n✅ Boshlangʻich dastur\n✅ Texnikasi bilan asosiy mashqlar\n✅ Mashgʻulot pleyeri, rekordlar, tiklanish xaritasi\n✅ Otryadlarda ishtirok\n\nPremium:\n⭐ Barcha dasturlar: uy, hovli, zal, ozish, massa, ayollar uchun\n⭐ Xatolar tahlili bilan barcha mashqlar\n⭐ Oʻzbek taomlari bilan ovqat kundaligi\n⭐ Yopiq challenjlar va 3 tagacha oʻz otryadingiz\n\nNarx: oyiga 200 ⭐ (≈49 000 soʻm) yoki yiliga 1600 ⭐ — 33% tejaysiz.\nIlovada avval 3 kun bepul sinab koʻring.\n\nTarifni tanlang:",
+      "SPARTA tariflari ⭐\n\n🆓 Bepul: anketa, kaloriya va suv hisobi, har bir mushak uchun asosiy mashq, 1 boshlangʻich dastur, kuniga 3 ta ovqat yozuvi, 5 ta sevimli mashq\n\n🥈 Standart — oyiga 29 000 soʻm (120 ⭐):\nbarcha mashqlar va dasturlar, cheklovsiz ovqat kundaligi, 15 ta sevimli, otryadlar va challenjlar\n\n🥇 Premium — oyiga 49 000 soʻm (200 ⭐):\nStandartdagi hammasi + «kechagidek yozish», 30 ta sevimli, eksklyuziv mukofotlar\n\n🏅 Individual — oyiga 149 000 soʻm (600 ⭐):\nPremiumdagi hammasi + shaxsiy murabbiy sizni olib boradi\n\nIlovada avval 3 kun bepul sinab koʻring.\nTarifni tanlang:",
     ru:
-      "SPARTA Premium — всё для результата ⭐\n\nБесплатно (навсегда):\n✅ Анкета, расчёт калорий, БЖУ и воды\n✅ Стартовая программа\n✅ Базовые упражнения с техникой\n✅ Плеер тренировки, рекорды, карта восстановления\n✅ Участие в отрядах\n\nPremium:\n⭐ Все программы: дом, двор, зал, похудение, масса, женские\n⭐ Все упражнения с разбором ошибок\n⭐ Дневник питания с узбекской кухней\n⭐ Закрытые челленджи и до 3 своих отрядов\n\nЦена: 200 ⭐ в месяц (≈49 000 сум) или 1600 ⭐ в год — выгода 33%.\nВ приложении сначала 3 дня бесплатно.\n\nВыберите тариф:",
+      "Тарифы SPARTA ⭐\n\n🆓 Бесплатно: анкета, расчёт калорий и воды, базовое упражнение на каждую мышцу, 1 стартовая программа, 3 записи еды в день, 5 упражнений в избранном\n\n🥈 Стандарт — 29 000 сум в месяц (120 ⭐):\nвсе упражнения и программы, дневник питания без лимитов, 15 в избранном, отряды и челленджи\n\n🥇 Премиум — 49 000 сум в месяц (200 ⭐):\nвсё из Стандарта + «записать как вчера», 30 в избранном, эксклюзивные награды\n\n🏅 Индивидуальный — 149 000 сум в месяц (600 ⭐):\nвсё из Премиума + личное ведение тренером\n\nВ приложении можно сначала попробовать 3 дня бесплатно.\nВыберите тариф:",
   },
+
   paid_ok: {
     uz: "Toʻlov qabul qilindi ✅\nPremium {until} gacha faol. Spartaga xush kelibsiz, jangchi!",
     ru: "Оплата получена ✅\nPremium активен до {until}. Добро пожаловать в Спарту, воин!",
