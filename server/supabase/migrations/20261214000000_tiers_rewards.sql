@@ -134,3 +134,10 @@ create table if not exists motivation_quotes (
 );
 alter table motivation_quotes enable row level security;
 revoke all on motivation_quotes from anon, authenticated;
+
+-- 17.12: prices and VIP name
+update subscription_plans set price_uzs = 39000, price_stars = 160 where id = 'standard_month';
+update subscription_plans set price_uzs = 312000, price_stars = 1280 where id = 'standard_year';
+update subscription_plans set price_uzs = 69000, price_stars = 280 where id = 'premium_month';
+update subscription_plans set price_uzs = 552000, price_stars = 2250 where id = 'premium_year';
+update subscription_plans set title_uz = 'VIP — 1 oy', title_ru = 'VIP — 1 месяц' where id = 'individual_month';

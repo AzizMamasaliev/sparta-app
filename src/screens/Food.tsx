@@ -77,7 +77,7 @@ export default function Food({ premium }: { premium: boolean }) {
             <b className="small">{t("food_free")} {Math.min(logs.length, FREE_LIMIT)}/{FREE_LIMIT}</b>
             <div className="xs muted">{t("food_free_d")}</div>
           </div>
-          <button className="btn gold sm" onClick={() => go({ name: "paywall", from: "food" })}>Premium</button>
+          <button className="btn gold sm" onClick={() => go({ name: "paywall", from: "food" })}>{t("tier_1")}</button>
         </div>
       )}
       {(

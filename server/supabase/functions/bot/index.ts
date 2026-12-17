@@ -7,7 +7,7 @@ import { botToken, miniAppUrl, openAppButton, tg, TgApiError, webhookSecret } fr
 import { calcTargets } from "../_shared/nutrition.ts";
 import { isComplete, looksUzbek, parseProfile, type Parsed } from "../_shared/parse.ts";
 import { logError, track } from "../_shared/track.ts";
-import { buildDigest, CHURN_LABELS, churnText, errorsText, feedbackText, sourcesText, statsText } from "../_shared/admin.ts";
+import { adminChatIds, buildDigest, CHURN_LABELS, churnText, errorsText, feedbackText, sourcesText, statsText } from "../_shared/admin.ts";
 import { activatePayment, createStarsInvoiceLink, getPlan, parsePayload, refundPayment } from "../_shared/billing.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -328,6 +328,96 @@ async function onFreeText(msg: Update, user: UserRow) {
   }), { reply_markup: await mainMenu(lang, best ? `program_${best.slug}` : undefined) });
 }
 
+// ---------------------------------------------------------------------
+// Partner self-registration: /partner → kind → personal link + cabinet
+// ---------------------------------------------------------------------
+const PKINDS: Record<string, [string, string, string, number]> = {
+  trainer: ["🏋️ Murabbiy", "🏋️ Тренер", "gym_trainer", 50],
+  blogger: ["📱 Bloger", "📱 Блогер", "blogger", 60],
+  gym: ["🏢 Sport zal", "🏢 Спортзал", "gym_trainer", 50],
+  shop: ["🛍 Doʻkon", "🛍 Магазин", "gym_trainer", 50],
+};
+
+async function onPartnerStart(msg: Update, user: UserRow) {
+  const ru = user.lang === "ru";
+  const own = (await db().from("partners").select("code").eq("user_id", user.id).maybeSingle()).data;
+  if (own) return sendPartnerLinks(msg.chat.id, own.code, ru);
+  const keys = Object.keys(PKINDS);
+  return send(msg.chat.id, ru
+    ? "🤝 Партнёрская программа SPARTA\n\nВы получаете личную ссылку. Все, кто придёт по ней (и их друзья), навсегда закрепляются за Вами, а Вы получаете долю с их оплат и видите их прогресс в своём кабинете.\n\nКто Вы?"
+    : "🤝 SPARTA hamkorlik dasturi\n\nSiz shaxsiy havola olasiz. U orqali kelganlar (va ularning doʻstlari) doimiy sizga biriktiriladi, siz ularning toʻlovlaridan ulush olasiz va kabinetingizda natijalarini koʻrasiz.\n\nSiz kimsiz?", {
+    reply_markup: { inline_keyboard: [keys.slice(0, 2), keys.slice(2)].map((row) => row.map((k) => ({ text: PKINDS[k][ru ? 1 : 0], callback_data: `pkind:${k}` }))) },
+  });
+}
+
+async function onPartnerKind(q: Update) {
+  await tg("answerCallbackQuery", { callback_query_id: q.id });
+  const { user } = await upsertTgUser(q.from);
+  const ru = user.lang === "ru";
+  const sb = db();
+  const own = (await sb.from("partners").select("code").eq("user_id", user.id).maybeSingle()).data;
+  if (own) return sendPartnerLinks(q.message.chat.id, own.code, ru);
+  const kind = q.data.slice(6);
+  const k = PKINDS[kind];
+  if (!k) return;
+  const base = (user.username ?? user.first_name ?? "SP").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10) || "SP";
+  let code = base.length >= 3 ? base : base + "FIT";
+  let partner = null;
+  for (let i = 0; i < 5 && !partner; i++) {
+    const ins = await sb.from("partners").insert({
+      name: [user.first_name, (user as UserRow & { last_name?: string | null }).last_name].filter(Boolean).join(" ") || user.username || code,
+      code, kind, tier: k[2], share_pct: k[3], commission_pct: k[3], user_id: user.id, linked_at: new Date().toISOString(),
+      instagram: null, self_registered: true,
+    }).select("id, code").single();
+    if (!ins.error) partner = ins.data;
+    else if (ins.error.code === "23505") code = base.slice(0, 8) + Math.floor(10 + Math.random() * 89);
+    else throw new Error("partner.self: " + ins.error.message);
+  }
+  if (!partner) return send(q.message.chat.id, t("error", user.lang));
+  await track(user, "partner_self_signup", { kind, code: partner.code });
+  const who = [user.first_name, user.username ? "@" + user.username : null].filter(Boolean).join(" ");
+  for (const chat of await adminChatIds()) {
+    await tg("sendMessage", { chat_id: chat, text: `🤝 Новый партнёр зарегистрировался сам: ${who} — ${k[1]}, код ${partner.code}, доля ${k[3]}%.\nИзменить долю или отключить — в админке → Партнёры.` }).catch(() => {});
+  }
+  await sendPartnerLinks(q.message.chat.id, partner.code, ru);
+  return send(q.message.chat.id, ru
+    ? "Последний шаг: напишите Ваш Instagram и город, например:\n/ig @sparta_coach Ташкент"
+    : "Oxirgi qadam: Instagram va shahringizni yozing, masalan:\n/ig @sparta_coach Toshkent");
+}
+
+async function sendPartnerLinks(chatId: number, code: string, ru: boolean) {
+  const bot = (await tg("getMe", {}) as { username: string }).username;
+  const link = (ch: string) => `https://t.me/${bot}?start=tr_${code}_${ch}`;
+  const text = ru
+    ? `✅ Вы партнёр SPARTA. Ваш код: ${code}\n\n🔗 Ссылка для био Instagram:\n${link("bio")}\n\n🎬 Для Reels: ${link("reels")}\n📸 Для Stories: ${link("stories")}\n🏋️ Для зала (QR, листовка): ${link("gym")}\n\nРазные ссылки нужны, чтобы Вы видели, откуда приходит больше людей. Все люди по любой из них — Ваши.\n\n📊 Ваш кабинет: откройте приложение → Профиль → «Кабинет партнёра».`
+    : `✅ Siz SPARTA hamkorisiz. Kodingiz: ${code}\n\n🔗 Instagram bio uchun havola:\n${link("bio")}\n\n🎬 Reels uchun: ${link("reels")}\n📸 Stories uchun: ${link("stories")}\n🏋️ Zal uchun (QR, varaqa): ${link("gym")}\n\nTurli havolalar qayerdan koʻproq odam kelayotganini koʻrish uchun. Har biri orqali kelganlar — sizniki.\n\n📊 Kabinetingiz: ilova → Profil → «Hamkor kabineti».`;
+  return send(chatId, text, { disable_web_page_preview: true, reply_markup: await openAppButton(ru ? "📊 Открыть кабинет" : "📊 Kabinetni ochish") });
+}
+
+async function onPartnerInfo(msg: Update, args: string[], user: UserRow) {
+  const ru = user.lang === "ru";
+  const ig = args.find((a) => a.startsWith("@"))?.slice(0, 60) ?? null;
+  const city = args.filter((a) => !a.startsWith("@")).join(" ").slice(0, 60) || null;
+  const r = await db().from("partners").update({ instagram: ig, city }).eq("user_id", user.id).select("id").maybeSingle();
+  if (!r.data) return send(msg.chat.id, ru ? "Сначала зарегистрируйтесь: /partner" : "Avval roʻyxatdan oʻting: /partner");
+  return send(msg.chat.id, ru ? "Готово, сохранил ✅" : "Tayyor, saqladim ✅");
+}
+
+// Owner outreach buttons under the daily partner messages
+async function onOutreach(q: Update) {
+  const [, st, id] = String(q.data).split(":");
+  const map: Record<string, string> = { done: "done", skip: "skipped", replied: "replied", joined: "joined" };
+  const label: Record<string, string> = { done: "✅ Отмечено: отправлено", skip: "⏭ Пропущено", replied: "💬 Отмечено: ответил", joined: "🤝 Отмечено: подключился" };
+  const admins = await adminChatIds();
+  if (!admins.includes(q.from.id) || !map[st]) return tg("answerCallbackQuery", { callback_query_id: q.id });
+  await db().from("outreach_queue").update({ status: map[st], updated_at: new Date().toISOString() }).eq("id", Number(id));
+  await tg("answerCallbackQuery", { callback_query_id: q.id, text: label[st] });
+  const kb = st === "done" || st === "replied"
+    ? { inline_keyboard: [[{ text: "💬 Ответил", callback_data: `out:replied:${id}` }, { text: "🤝 Подключился", callback_data: `out:joined:${id}` }]] }
+    : { inline_keyboard: [] };
+  await tg("editMessageReplyMarkup", { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: kb }).catch(() => {});
+}
+
 async function handle(u: Update) {
   if (u.pre_checkout_query) return onPreCheckout(u.pre_checkout_query);
 
@@ -350,6 +440,18 @@ async function handle(u: Update) {
       return onLang(fake, user.lang);
     }
     if (typeof q.data === "string" && q.data.startsWith("churn:")) return onChurnAnswer(q);
+    if (typeof q.data === "string" && q.data.startsWith("motiv:")) {
+      const on = q.data === "motiv:on";
+      const r = await db().from("users").update({ motivation: on }).eq("tg_id", q.from.id).select("lang").maybeSingle();
+      const ru = r.data?.lang === "ru";
+      await tg("answerCallbackQuery", {
+        callback_query_id: q.id,
+        text: on ? (ru ? "Мотивация включена 💪" : "Motivatsiya yoqildi 💪") : (ru ? "Больше не пришлю. Включить: /motivation" : "Boshqa yubormayman. Yoqish: /motivation"),
+      });
+      return;
+    }
+    if (typeof q.data === "string" && q.data.startsWith("out:")) return onOutreach(q);
+    if (typeof q.data === "string" && q.data.startsWith("pkind:")) return onPartnerKind(q);
     if (typeof q.data === "string" && q.data.startsWith("lang:")) {
       const lang = q.data.slice(5) === "ru" ? "ru" : "uz";
       await db().from("users").update({ lang }).eq("tg_id", q.from.id);
@@ -385,6 +487,14 @@ async function handle(u: Update) {
       return send(msg.chat.id, t("about", user.lang), { reply_markup: await mainMenu(user.lang) });
     case "/lang":
       return onLang(msg, user.lang);
+    case "/partner":
+      return onPartnerStart(msg, user);
+    case "/ig":
+      return onPartnerInfo(msg, args, user);
+    case "/motivation": {
+      await db().from("users").update({ motivation: true }).eq("id", user.id);
+      return send(msg.chat.id, user.lang === "ru" ? "Мотивация включена — каждое утро в 8:00 💪" : "Motivatsiya yoqildi — har kuni ertalab 8:00 da 💪");
+    }
     case "/help":
       return send(msg.chat.id, t("help", user.lang));
     case "/admin":
@@ -418,11 +528,11 @@ async function setup() {
     allowed_updates: ["message", "callback_query", "pre_checkout_query", "my_chat_member"],
   });
   const cmds = {
-    uz: [["start", "Bosh menyu"], ["about", "SPARTA qanday ishlaydi"], ["premium", "Bepul va Premium, tariflar"], [
+    uz: [["start", "Bosh menyu"], ["about", "SPARTA qanday ishlaydi"], ["premium", "Tariflar"], ["partner", "Hamkor boʻlish (murabbiy, bloger, zal)"], ["motivation", "Ertalabki motivatsiyani yoqish"], [
       "lang",
       "Tilni oʻzgartirish",
     ], ["help", "Yordam"]],
-    ru: [["start", "Главное меню"], ["about", "Как работает SPARTA"], ["premium", "Free и Premium, тарифы"], ["lang", "Сменить язык"], [
+    ru: [["start", "Главное меню"], ["about", "Как работает SPARTA"], ["premium", "Тарифы"], ["partner", "Стать партнёром (тренер, блогер, зал)"], ["motivation", "Включить утреннюю мотивацию"], ["lang", "Сменить язык"], [
       "help",
       "Помощь",
     ]],

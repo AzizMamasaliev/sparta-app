@@ -79,6 +79,13 @@ export default function Profile({ me }: { me: any }) {
       </Section>
 
       <div className="col mt24">
+        {item("trophy", lang === "ru" ? "Мои награды" : "Mukofotlarim", () => go({ name: "rewards" }), lang === "ru" ? "Серии, тренировки, друзья — и чем поделиться" : "Seriyalar, mashqlar, doʻstlar")}
+        {item("fire", lang === "ru" ? (me?.user?.motivation === false ? "Утренняя мотивация: выкл" : "Утренняя мотивация: вкл") : (me?.user?.motivation === false ? "Ertalabki motivatsiya: oʻchiq" : "Ertalabki motivatsiya: yoqiq"), async () => {
+          const on = me?.user?.motivation === false;
+          await api("PATCH", "/motivation", { on }).catch(() => {});
+          invalidate("/me");
+          toast(on ? "💪" : "🔕");
+        }, lang === "ru" ? "Фраза в боте каждое утро в 8:00" : "Har kuni 8:00 da botda")}
         {item("gift", t("invite"), () => shareText(refLink, lang === "uz" ? "SPARTA — Telegramdagi shaxsiy murabbiy. Men bilan birga shugʻullan! 💪" : "SPARTA — личный тренер в Telegram. Тренируйся со мной! 💪"), t("invite_d"))}
         {item("users", t("squads"), () => go({ name: "squads" }))}
         {item("ticket", t("promo"), () => setPromo(true))}

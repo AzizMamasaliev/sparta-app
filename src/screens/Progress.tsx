@@ -1,15 +1,11 @@
 import { useState } from "react";
 import { api, invalidate, useQuery } from "../api";
 import { fmt, L, t, useLang } from "../i18n";
-import { toast } from "../store";
+import { go, toast } from "../store";
+import { ACH_ICON } from "./Rewards";
 import { haptic } from "../tg";
 import { ErrorBox, Icon, Loading, Section, Sheet, Stepper, fmtTime } from "../ui";
 
-const ACH = [
-  ["first_workout", "🪖", "Birinchi qadam", "Первый шаг"], ["streak_7", "🔥", "7 kun safda", "7 дней в строю"], ["streak_30", "🛡", "Sparta 30", "Спарта 30"],
-  ["first_pr", "🏆", "Yangi rekord", "Новый рекорд"], ["food_week", "🍲", "Toʻgʻri ovqat", "Чистая неделя"], ["squad_founder", "🚩", "Otryad sardori", "Командир отряда"],
-  ["invite_3", "🤝", "Safdoshlar", "Соратники"], ["volume_10t", "🏋️", "10 tonna", "10 тонн"],
-] as const;
 
 export default function Progress({ me }: { me: any }) {
   const lang = useLang();
@@ -59,15 +55,17 @@ export default function Progress({ me }: { me: any }) {
         ) : <p className="small dim">{t("no_data")}</p>}
       </Section>
 
-      <Section title={t("achievements")}>
-        <div className="grid2">
-          {ACH.map(([id, ico, uz, ru]) => (
-            <div key={id} className="card tight row" style={{ opacity: earned.has(id) ? 1 : 0.38 }}>
-              <span style={{ fontSize: 24, filter: earned.has(id) ? "none" : "grayscale(1)" }}>{ico}</span>
-              <b className="small">{lang === "uz" ? uz : ru}</b>
-            </div>
-          ))}
-        </div>
+      <Section title={t("achievements")} right={<button className="xs gold" onClick={() => go({ name: "rewards" })}>{lang === "ru" ? "Все награды →" : "Barchasi →"}</button>}>
+        <button className="card tight row press" style={{ width: "100%", textAlign: "left", gap: 12 }} onClick={() => go({ name: "rewards" })}>
+          <span style={{ fontSize: 30 }}>🏆</span>
+          <span className="grow">
+            <b>{earned.size} {lang === "ru" ? "наград получено" : "ta mukofot olindi"}</b>
+            <div className="xs muted">{lang === "ru" ? "Серии, тренировки, питание, друзья — смотрите прогресс к каждой" : "Seriyalar, mashqlar, ovqat, doʻstlar — har biriga natijani koʻring"}</div>
+          </span>
+          <span className="row" style={{ gap: 2, fontSize: 18 }}>
+            {(data.achievements ?? []).slice(-4).map((a: any, i: number) => <span key={i}>{ACH_ICON[a.achievements?.icon] ?? "🏆"}</span>)}
+          </span>
+        </button>
       </Section>
 
       <Section title={t("history")}>
