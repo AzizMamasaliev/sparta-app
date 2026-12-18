@@ -49,6 +49,8 @@ export interface PlayerItem {
   reps_max: number | null;
   duration_sec: number | null;
   rest_sec: number;
+  /** No external load (push-ups, pull-ups, planks): weight field is hidden by default */
+  bodyweight?: boolean;
 }
 
 export const nav = createStore<{ tab: Tab; stack: Route[]; toast: string | null }>({ tab: "today", stack: [], toast: null });

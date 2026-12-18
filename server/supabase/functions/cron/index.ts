@@ -68,7 +68,7 @@ async function hourly() {
   // 1) Workout reminders: users whose reminder hour is now and today is a planned day
   const hh = String(hour).padStart(2, "0");
   const due = (await sb.from("profiles")
-    .select("user_id, remind_time, workout_days, users!inner(id, tg_id, first_name, lang, notify, blocked_bot)")
+    .select("user_id, remind_time, workout_days, level, users!inner(id, tg_id, first_name, lang, notify, blocked_bot)")
     .contains("workout_days", [weekday])
     .gte("remind_time", `${hh}:00`).lt("remind_time", `${hh}:59:59`)
     .eq("users.notify", true).eq("users.blocked_bot", false)).data ?? [] as Row[];
@@ -83,9 +83,9 @@ async function hourly() {
     const text = t("reminder_workout", u.lang, {
       name: u.first_name ?? "",
       title: u.lang === "ru" ? "Тренировка" : "Mashgʻulot",
-      minutes: 40,
+      minutes: p.level === "beginner" ? 20 : p.level === "advanced" ? 50 : 40,
       streak: st?.current_streak ?? 0,
-    });
+    }) + (p.level === "beginner" ? "\n\n" + t("reminder_beginner", u.lang) : "");
     if (await notifyOnce(u, "workout_reminder", text, t("start_workout", u.lang))) reminders++;
   }
 
@@ -166,6 +166,24 @@ async function hourly() {
       }
     }
   }
+  // 4b) Body measurements: Sundays at 11:00, if the last one is older than 14 days and we have not asked in 13 days
+  let measure = 0;
+  if (hour === 11 && weekday === 7) {
+    const cutoff = new Date(Date.now() - 14 * 86400_000).toISOString().slice(0, 10);
+    const asked = new Date(Date.now() - 13 * 86400_000).toISOString().slice(0, 10);
+    const users = ((await sb.from("profiles").select("onboarding_done_at, users!inner(id, tg_id, lang, notify, blocked_bot)")
+      .not("onboarding_done_at", "is", null).lt("onboarding_done_at", cutoff)
+      .eq("users.notify", true).eq("users.blocked_bot", false).limit(5000)).data ?? []) as Row[];
+    for (const r of users) {
+      const u = r.users;
+      const last = (await sb.from("body_metrics").select("measured_on").eq("user_id", u.id).order("measured_on", { ascending: false }).limit(1).maybeSingle()).data;
+      if (last && last.measured_on > cutoff) continue;
+      const recent = (await sb.from("notification_log").select("id", { count: "exact", head: true }).eq("user_id", u.id).eq("kind", "measure").gte("sent_on", asked)).count ?? 0;
+      if (recent) continue;
+      if (await notifyOnce(u, "measure", t("measure_reminder", u.lang), t("open_app", u.lang))) measure++;
+    }
+  }
+
   // 5) Daily motivation at 08:00 (users can switch it off with the button under the message)
   let motivation = 0;
   if (hour === 8) {
@@ -212,7 +230,7 @@ async function hourly() {
       }
     }
   }
-  return { expired, surveys, inactive, reminders, trials, streaks, digest, motivation, outreach };
+  return { expired, surveys, inactive, reminders, trials, streaks, digest, measure, motivation, outreach };
 }
 
 async function weekly() {

@@ -338,11 +338,12 @@ export function EditProfile() {
   const [goal, setGoal] = useState<string>(p?.goal ?? "tone");
   const [days, setDays] = useState<number>(p?.days_per_week ?? 3);
   const [place, setPlace] = useState<string>(p?.place ?? "home");
+  const [level, setLevel] = useState<string>(p?.level ?? "beginner");
   const [busy, setBusy] = useState(false);
   async function save() {
     setBusy(true);
     try {
-      await api("PATCH", "/profile", { weight_kg: w, goal, days_per_week: days, place });
+      await api("PATCH", "/profile", { weight_kg: w, goal, days_per_week: days, place, level });
       if (name.trim() && name.trim() !== displayName(me)) await apiExt("PATCH", "/name", { display_name: name.trim() });
       haptic.ok();
       invalidate("/");
@@ -361,6 +362,8 @@ export function EditProfile() {
       <div className="field mt16"><label>{t("weight")}</label><Stepper value={w} step={0.5} min={35} max={250} unit={t("kg")} onChange={setW} /></div>
       <div className="caps mt24">{t("goal")}</div>
       <div className="wrap mt8">{["lose", "tone", "gain", "strength", "health"].map((g) => <button key={g} className={"chip" + (goal === g ? " on" : "")} onClick={() => setGoal(g)}>{t(`goal_${g}` as Key)}</button>)}</div>
+      <div className="caps mt24">{t("ob_level")}</div>
+      <div className="wrap mt8">{["beginner", "intermediate", "advanced"].map((g) => <button key={g} className={"chip" + (level === g ? " on" : "")} onClick={() => setLevel(g)}>{t(`level_${g}` as Key)}</button>)}</div>
       <div className="caps mt24">{t("place")}</div>
       <div className="wrap mt8">{["home", "outdoor", "gym", "any"].map((g) => <button key={g} className={"chip" + (place === g ? " on" : "")} onClick={() => setPlace(g)}>{t(`place_${g}` as Key)}</button>)}</div>
       <div className="caps mt24">{t("ob_days")}</div>

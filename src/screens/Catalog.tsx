@@ -102,6 +102,7 @@ export function ExerciseScreen({ slug }: { slug: string }) {
   const { data, error, loading, refetch } = useQuery<any>(`/exercises/${slug}`, 120_000);
   const cat = useQuery<any>("/catalog", 600_000).data;
   const f = useFav(data?.exercise?.id ?? "", !!data?.favorite);
+  const me = useQuery<any>("/me").data;
   if (loading && !data) return <div className="screen"><TopBar /><Loading /></div>;
   if (error && !data) return <div className="screen"><TopBar /><ErrorBox onRetry={refetch} /></div>;
   const e = data.exercise;
@@ -183,7 +184,7 @@ export function ExerciseScreen({ slug }: { slug: string }) {
         <Section title={t("alternatives")}>
           <div className="chips">
             {data.alternatives.map((a: any) => (
-              <button key={a.slug} className="chip" onClick={() => go({ name: "exercise", slug: a.slug })}>{a.is_premium && <Icon name="lock" size={12} />}{lang === "uz" ? a.name_uz : a.name_ru}</button>
+              <button key={a.slug} className="chip" onClick={() => go({ name: "exercise", slug: a.slug })}>{a.is_premium && !me?.premium && <Icon name="lock" size={12} />}{lang === "uz" ? a.name_uz : a.name_ru}</button>
             ))}
           </div>
         </Section>
