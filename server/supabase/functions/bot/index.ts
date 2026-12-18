@@ -403,6 +403,22 @@ async function onPartnerInfo(msg: Update, args: string[], user: UserRow) {
   return send(msg.chat.id, ru ? "Готово, сохранил ✅" : "Tayyor, saqladim ✅");
 }
 
+// Owner: next N ready partner messages on demand (/next 5)
+async function sendOutreachBatch(chat: number, n: number) {
+  const sb = db();
+  const rows = ((await sb.from("outreach_queue").select("*").eq("status", "new").order("id").limit(n)).data ?? []) as Record<string, any>[];
+  if (!rows.length) return send(chat, "Очередь пуста — все сообщения уже выданы ✅");
+  const left = ((await sb.from("outreach_queue").select("id", { count: "exact", head: true }).eq("status", "new")).count ?? 0) - rows.length;
+  await send(chat, `📨 Ещё ${rows.length} сообщений. После них в очереди останется: ${left}.`);
+  for (const r of rows) {
+    const head = `👤 ${r.name} · ${r.kind === "gym" ? "зал" : r.kind === "blogger" ? "блогер" : "тренер"}${r.city ? " · " + r.city : ""}\n📍 ${r.contact ?? "—"}${String(r.contact ?? "").startsWith("@") ? `\nhttps://instagram.com/${String(r.contact).slice(1)}` : ""}`;
+    await tg("sendMessage", { chat_id: chat, text: head, disable_web_page_preview: true });
+    await tg("sendMessage", { chat_id: chat, text: r.message, reply_markup: { inline_keyboard: [[{ text: "✅ Отправил", callback_data: `out:done:${r.id}` }, { text: "⏭ Пропустить", callback_data: `out:skip:${r.id}` }],
+      [{ text: "💬 Ответил", callback_data: `out:replied:${r.id}` }, { text: "🤝 Подключился", callback_data: `out:joined:${r.id}` }]] } });
+    await sb.from("outreach_queue").update({ status: "sent_to_owner", sent_on: new Date().toISOString().slice(0, 10), updated_at: new Date().toISOString() }).eq("id", r.id);
+  }
+}
+
 // Owner outreach buttons under the daily partner messages
 async function onOutreach(q: Update) {
   const [, st, id] = String(q.data).split(":");
@@ -489,6 +505,10 @@ async function handle(u: Update) {
       return onLang(msg, user.lang);
     case "/partner":
       return onPartnerStart(msg, user);
+    case "/next": {
+      if (!(await adminChatIds()).includes(msg.chat.id)) return;
+      return sendOutreachBatch(msg.chat.id, Math.min(10, Math.max(1, Number(args[0]) || 5)));
+    }
     case "/ig":
       return onPartnerInfo(msg, args, user);
     case "/motivation": {
