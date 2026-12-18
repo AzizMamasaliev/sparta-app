@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, invalidate, useQuery } from "../api";
 import { BodyFigure, heatColor } from "../BodyMap";
-import { fmt, L, t, useLang } from "../i18n";
+import { fmt, L, t, useLang, type Key } from "../i18n";
 import { dayToItems, displayName, dose, favToItems, rankInfo } from "../lib";
 import { go, setTab } from "../store";
 import { haptic } from "../tg";
@@ -37,7 +37,7 @@ export default function Today({ me }: { me: any }) {
         </div>
         <div className="row" style={{ gap: 8 }}>
           <div className="tag" style={{ height: 32, padding: "0 10px", fontSize: 14 }}><Icon name="fire" size={16} style={{ color: "#ff8a4c" }} /> {stats.current_streak ?? 0}</div>
-          {me?.premium && <div className="tag gold" style={{ height: 32, padding: "0 10px" }}>PRO</div>}
+          {(me?.tier ?? 0) > 0 && <div className="tag gold" style={{ height: 32, padding: "0 10px" }}>{["", "🥈", "🥇", "👑"][me.tier]} {t(("tier_" + me.tier) as Key)}</div>}
         </div>
       </div>
 

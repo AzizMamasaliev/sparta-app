@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, invalidate, useQuery } from "../api";
-import { fmt, L, t, useLang } from "../i18n";
+import { fmt, L, t, useLang, type Key } from "../i18n";
 import { go, toast } from "../store";
 import { ACH_ICON } from "./Rewards";
 import { haptic } from "../tg";
@@ -11,14 +11,21 @@ export default function Progress({ me }: { me: any }) {
   const lang = useLang();
   const { data, error, loading, refetch } = useQuery<any>("/progress", 30_000);
   const [open, setOpen] = useState(false);
+  const [mk, setMk] = useState<string>("weight_kg");
   if (loading && !data) return <div className="screen"><Loading /></div>;
   if (error && !data) return <div className="screen"><ErrorBox onRetry={refetch} /></div>;
-  const metrics: any[] = (data.metrics ?? []).filter((m: any) => m.weight_kg);
+  const all: any[] = data.metrics ?? [];
+  const metrics: any[] = all.filter((m: any) => m[mk] != null);
   const workouts: any[] = data.workouts ?? [];
   const month = workouts.filter((w) => Date.now() - new Date(w.started_at).getTime() < 30 * 864e5);
   const earned = new Set((data.achievements ?? []).map((a: any) => a.achievements?.id));
-  const first = metrics[0]?.weight_kg, last = metrics[metrics.length - 1]?.weight_kg;
-  const delta = first && last ? Math.round((last - first) * 10) / 10 : 0;
+  const unit = (k: string) => (k === "weight_kg" ? t("kg") : t("cm"));
+  // Last value and change since the previous measurement, for every field
+  const cards = MKEYS.map((k) => {
+    const rows = all.filter((m) => m[k] != null);
+    const last = rows[rows.length - 1], prev = rows[rows.length - 2];
+    return { k, last, prev, d: last && prev ? Math.round((+last[k] - +prev[k]) * 10) / 10 : null };
+  }).filter((c) => c.last);
 
   return (
     <div className="screen">
@@ -30,15 +37,32 @@ export default function Progress({ me }: { me: any }) {
       <div className="grid3 mt16">
         <div className="kpi"><b>{me?.stats?.workouts_total ?? workouts.length}</b><span>{t("workouts_n")}</span></div>
         <div className="kpi"><b>{month.length}</b><span>{t("this_month")}</span></div>
-        <div className="kpi"><b>{fmt(Math.round(Number(me?.stats?.volume_total_kg ?? 0) / 1000 * 10) / 10)} t</b><span>{t("volume")}</span></div>
+        <div className="kpi"><b>{me?.stats?.current_streak ?? 0} 🔥</b><span>{t("streak_days")}</span></div>
       </div>
 
-      <Section title={t("weight_trend")} right={delta ? <span className={"tag " + (delta < 0 ? "green" : "gold")}>{delta > 0 ? "+" : ""}{delta} {t("kg")}</span> : undefined}>
-        <div className="card">
-          {metrics.length >= 2 ? <Chart points={metrics.map((m) => +m.weight_kg)} labels={metrics.map((m) => m.measured_on.slice(5))} /> : (
-            <div className="center muted small" style={{ padding: 20 }}>{last ? <><b style={{ fontSize: 28, color: "var(--tx)" }}>{last}</b> {t("kg")}<br /></> : null}{t("no_data")}</div>
-          )}
-        </div>
+      <Section title={t("measures")}>
+        {cards.length ? (
+          <>
+            <div className="grid2" style={{ gap: 8 }}>
+              {cards.map((c) => {
+                const good = c.d == null || c.d === 0 ? null : (c.k === "waist_cm" || (c.k === "weight_kg" && me?.profile?.goal === "lose")) ? c.d < 0 : c.d > 0;
+                return (
+                  <button key={c.k} className={"card tight" + (mk === c.k ? " on" : "")} style={{ textAlign: "left", borderColor: mk === c.k ? "var(--gold)" : undefined }} onClick={() => (haptic.select(), setMk(c.k))}>
+                    <div className="xs muted">{t(("m_" + c.k) as Key)}</div>
+                    <b style={{ fontSize: 20 }}>{fmt(+c.last[c.k])}</b> <span className="xs dim">{unit(c.k)}</span>
+                    <div className="xs mt4" style={{ color: good == null ? "var(--tx2)" : good ? "var(--green, #5fcf8a)" : "var(--red, #e5675f)" }}>
+                      {c.d == null ? c.last.measured_on.slice(5).split("-").reverse().join(".") : `${c.d > 0 ? "↑ +" : c.d < 0 ? "↓ " : "= "}${c.d} ${t("since")} ${c.prev.measured_on.slice(5).split("-").reverse().join(".")}`}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="card mt12">
+              <div className="xs muted mb8">{t(("m_" + mk) as Key)}, {unit(mk)}</div>
+              {metrics.length >= 2 ? <Chart points={metrics.map((m) => +m[mk])} labels={metrics.map((m) => m.measured_on.slice(5))} /> : <p className="small dim center" style={{ padding: 12 }}>{t("no_data")}</p>}
+            </div>
+          </>
+        ) : <p className="small dim">{t("no_measures")}</p>}
       </Section>
 
       <Section title={t("records")}>
@@ -84,7 +108,7 @@ export default function Progress({ me }: { me: any }) {
         ) : <p className="small dim">{t("no_data")}</p>}
       </Section>
 
-      <Measure open={open} onClose={() => setOpen(false)} weight={Number(me?.profile?.weight_kg ?? 70)} />
+      <Measure open={open} onClose={() => setOpen(false)} weight={Number(me?.profile?.weight_kg ?? 70)} lastRow={all[all.length - 1]} />
     </div>
   );
 }
@@ -108,16 +132,21 @@ function Chart({ points, labels }: { points: number[]; labels: string[] }) {
   );
 }
 
-function Measure({ open, onClose, weight }: { open: boolean; onClose: () => void; weight: number }) {
+const MKEYS = ["weight_kg", "chest_cm", "waist_cm", "hips_cm", "arm_cm", "thigh_cm", "calf_cm"] as const;
+
+function Measure({ open, onClose, weight, lastRow }: { open: boolean; onClose: () => void; weight: number; lastRow?: any }) {
   const [w, setW] = useState(weight);
-  const [waist, setWaist] = useState("");
+  const [vals, setVals] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   async function save() {
     setBusy(true);
     try {
-      await api("POST", "/metrics", { weight_kg: w, waist_cm: waist ? Number(waist) : undefined });
+      const body: Record<string, number> = { weight_kg: w };
+      for (const [k, v] of Object.entries(vals)) if (v.trim()) body[k] = Number(v.replace(",", "."));
+      await api("POST", "/metrics", body);
       haptic.ok();
       invalidate("/");
+      setVals({});
       onClose();
     } catch {
       toast(t("error"));
@@ -129,7 +158,13 @@ function Measure({ open, onClose, weight }: { open: boolean; onClose: () => void
     <Sheet open={open} onClose={onClose}>
       <h2>{t("add_measure")}</h2>
       <div className="field mt16"><label>{t("weight")}</label><Stepper value={w} step={0.1} min={30} max={300} unit={t("kg")} onChange={setW} /></div>
-      <div className="field mt12"><label>{t("waist")}, {t("cm")}</label><input className="input" inputMode="decimal" value={waist} onChange={(e) => setWaist(e.target.value)} placeholder="—" /></div>
+      {MKEYS.slice(1).map((k) => (
+        <div key={k} className="field mt12">
+          <label>{t(("m_" + k) as Key)}, {t("cm")} {lastRow?.[k] != null && <span className="dim">· {fmt(+lastRow[k])}</span>}</label>
+          <input className="input" inputMode="decimal" value={vals[k] ?? ""} onChange={(e) => setVals({ ...vals, [k]: e.target.value })} placeholder="—" />
+          <div className="xs dim mt4">{t(("h_" + k) as Key)}</div>
+        </div>
+      ))}
       <button className="btn gold mt16" disabled={busy} onClick={save}>{t("save")}</button>
     </Sheet>
   );

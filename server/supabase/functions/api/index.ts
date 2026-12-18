@@ -360,7 +360,7 @@ route("GET", "/programs/:slug", async ({ premium, params }) => {
   const days = must(
     await sb.from("program_days")
       .select(
-        "id, week, day, title_uz, title_ru, focus, is_rest, program_day_exercises(position, sets, reps_min, reps_max, duration_sec, rest_sec, note_uz, note_ru, exercises(id, slug, name_uz, name_ru, thumb_url, primary_muscle, is_premium, unit))",
+        "id, week, day, title_uz, title_ru, focus, is_rest, program_day_exercises(position, sets, reps_min, reps_max, duration_sec, rest_sec, note_uz, note_ru, exercises(id, slug, name_uz, name_ru, thumb_url, primary_muscle, is_premium, unit, equipment))",
       )
       .eq("program_id", program.id).order("week").order("day"),
     "program_days",
@@ -397,7 +397,7 @@ route("GET", "/today", async ({ user }) => {
   if (up) {
     next = (await sb.from("program_days")
       .select(
-        "id, week, day, title_uz, title_ru, focus, is_rest, program_day_exercises(position, sets, reps_min, reps_max, duration_sec, rest_sec, exercises(id, slug, name_uz, name_ru, thumb_url, primary_muscle, is_premium, unit))",
+        "id, week, day, title_uz, title_ru, focus, is_rest, program_day_exercises(position, sets, reps_min, reps_max, duration_sec, rest_sec, exercises(id, slug, name_uz, name_ru, thumb_url, primary_muscle, is_premium, unit, equipment))",
       )
       .eq("program_id", up.program_id).eq("week", up.current_week).eq("day", up.current_day).maybeSingle()).data;
   }
@@ -589,7 +589,6 @@ route("POST", "/workouts/:id/finish", async ({ user, params, body }) => {
   await give("first_pr", prs.length > 0);
   await give("streak_7", streak >= 7);
   await give("streak_30", streak >= 30);
-  await give("volume_10t", Number(st.volume_total_kg) + volume >= 10000);
   for (const id of ((await sb.rpc("check_rewards", { p_user: user.id })).data ?? []) as string[]) if (!earned.includes(id)) earned.push(id);
 
   // Advance the program
@@ -762,18 +761,25 @@ route("POST", "/water", async ({ user, body }) => {
 // Progress
 // ---------------------------------------------------------------------
 route("POST", "/metrics", async ({ user, body }) => {
+  const sb = db();
+  const today = todayTashkent();
+  // Merge with today's row so adding one measurement does not erase the others
+  const prev = (await sb.from("body_metrics").select("*").eq("user_id", user.id).eq("measured_on", today).maybeSingle()).data ?? {};
+  const pick = (k: string, lo: number, hi: number) => num(body[k], lo, hi, k, true) ?? (prev as Record<string, number | null>)[k] ?? null;
   const row = {
     user_id: user.id,
-    measured_on: todayTashkent(),
-    weight_kg: num(body.weight_kg, 30, 300, "weight_kg", true) ?? null,
-    waist_cm: num(body.waist_cm, 40, 250, "waist_cm", true) ?? null,
-    chest_cm: num(body.chest_cm, 50, 250, "chest_cm", true) ?? null,
-    hips_cm: num(body.hips_cm, 50, 250, "hips_cm", true) ?? null,
-    arm_cm: num(body.arm_cm, 15, 80, "arm_cm", true) ?? null,
-    thigh_cm: num(body.thigh_cm, 25, 120, "thigh_cm", true) ?? null,
+    measured_on: today,
+    weight_kg: pick("weight_kg", 30, 300),
+    waist_cm: pick("waist_cm", 40, 250),
+    chest_cm: pick("chest_cm", 50, 250),
+    hips_cm: pick("hips_cm", 50, 250),
+    arm_cm: pick("arm_cm", 15, 80),
+    thigh_cm: pick("thigh_cm", 25, 120),
+    calf_cm: pick("calf_cm", 15, 70),
   };
-  const res = must(await db().from("body_metrics").upsert(row, { onConflict: "user_id,measured_on" }).select("*").single(), "metrics");
-  if (row.weight_kg) await saveProfile(user, { weight_kg: row.weight_kg }, false); // recompute targets
+  const res = must(await sb.from("body_metrics").upsert(row, { onConflict: "user_id,measured_on" }).select("*").single(), "metrics");
+  if (body.weight_kg) await saveProfile(user, { weight_kg: row.weight_kg }, false); // recompute targets
+  await track(user, "measure", { fields: Object.keys(body).length });
   return res;
 });
 
@@ -781,7 +787,7 @@ route("GET", "/progress", async ({ user }) => {
   const sb = db();
   const since = new Date(Date.now() - 180 * 86400_000).toISOString();
   const [metrics, workouts, prs, achievements] = await Promise.all([
-    sb.from("body_metrics").select("measured_on, weight_kg, waist_cm, chest_cm, hips_cm, arm_cm, thigh_cm").eq("user_id", user.id).order(
+    sb.from("body_metrics").select("measured_on, weight_kg, waist_cm, chest_cm, hips_cm, arm_cm, thigh_cm, calf_cm").eq("user_id", user.id).order(
       "measured_on",
     ),
     sb.from("workouts").select("started_at, duration_sec, total_volume_kg").eq("user_id", user.id).not("finished_at", "is", null).gte(

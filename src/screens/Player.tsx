@@ -25,6 +25,7 @@ export default function Player({ items, dayId, title }: { items: PlayerItem[]; d
   const [restEnd, setRestEnd] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [weight, setWeight] = useState(0);
+  const [extra, setExtra] = useState(false);
   const [reps, setReps] = useState(10);
   const [holdLeft, setHoldLeft] = useState<number | null>(null);
   const [holding, setHolding] = useState(false);
@@ -49,7 +50,7 @@ export default function Player({ items, dayId, title }: { items: PlayerItem[]; d
       api<any>("GET", `/last-sets?ids=${missing.join(",")}`).then((r) => {
         for (const [id, v] of Object.entries<any>(r.last ?? {})) if (v.weight_kg) lastWeight[id] = Number(v.weight_kg);
         const cur = items[0];
-        if (cur && lastWeight[cur.exercise_id] !== undefined) setWeight((w) => (w === 0 ? lastWeight[cur.exercise_id] : w));
+        if (cur && !cur.bodyweight && lastWeight[cur.exercise_id] !== undefined) setWeight((w) => (w === 0 ? lastWeight[cur.exercise_id] : w));
       }).catch(() => {});
     }
     const tm = setInterval(() => setNow(Date.now()), 250);
@@ -64,7 +65,8 @@ export default function Player({ items, dayId, title }: { items: PlayerItem[]; d
   useEffect(() => {
     if (!item) return;
     setReps(item.reps_max ?? item.reps_min ?? 10);
-    setWeight(lastWeight[item.exercise_id] ?? 0);
+    setWeight(item.bodyweight ? 0 : lastWeight[item.exercise_id] ?? 0);
+    setExtra(false);
     setHoldLeft(item.unit === "time" ? item.duration_sec ?? 30 : null);
     setHolding(false);
   }, [i, item]);
@@ -219,8 +221,15 @@ export default function Player({ items, dayId, title }: { items: PlayerItem[]; d
             </div>
           ) : (
             <div className="col gap16 mt16">
-              <div className="field"><label>{t("weight_kg")} {weight === 0 && <span className="dim">· {t("bodyweight")}</span>}</label>
-                <Stepper value={weight} step={2.5} min={0} max={400} unit={t("kg")} onChange={setWeight} /></div>
+              {item.bodyweight && !extra ? (
+                <div className="card tight row between">
+                  <span><b>💪 {t("own_weight")}</b><div className="xs muted">{t("own_weight_d")}</div></span>
+                  <button className="xs gold" onClick={() => (haptic.tap(), setExtra(true))}>{t("add_weight")}</button>
+                </div>
+              ) : (
+                <div className="field"><label>{item.bodyweight ? t("extra_weight") : t("weight_kg")} {weight === 0 && !item.bodyweight && <span className="dim">· {t("bodyweight")}</span>}</label>
+                  <Stepper value={weight} step={2.5} min={0} max={400} unit={t("kg")} onChange={setWeight} /></div>
+              )}
               <div className="field"><label>{t("reps_done")}</label>
                 <Stepper value={reps} step={1} min={0} max={100} onChange={setReps} /></div>
             </div>

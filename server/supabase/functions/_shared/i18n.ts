@@ -78,6 +78,14 @@ const T: Dict = {
     uz: "{name}, bugun mashgʻulot kuni 💪\n{title} — {minutes} daqiqa. Seriyangiz: {streak} 🔥",
     ru: "{name}, сегодня день тренировки 💪\n{title} — {minutes} мин. Ваша серия: {streak} 🔥",
   },
+  reminder_beginner: {
+    uz: "Boshlanishiga 15 daqiqa ham yetarli — asosiysi, odatni yoʻqotmaslik 🙂",
+    ru: "Для начала хватит и 15 минут — главное не терять привычку 🙂",
+  },
+  measure_reminder: {
+    uz: "📏 Oʻlchov vaqti! Vazn, bel, koʻkrak, qoʻl — 2 daqiqa. Natijangizni koʻrish uchun eng yaxshi usul.",
+    ru: "📏 Пора сделать замеры! Вес, талия, грудь, рука — 2 минуты. Лучший способ увидеть свой прогресс.",
+  },
   reminder_streak_risk: {
     uz: "Seriyangiz ({streak} 🔥) ertaga yonib ketadi. Bugun 15 daqiqalik mashq yetarli!",
     ru: "Ваша серия ({streak} 🔥) сгорит завтра. Сегодня хватит и 15-минутной тренировки!",

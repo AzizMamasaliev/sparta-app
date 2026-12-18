@@ -1,4 +1,8 @@
 import type { PlayerItem } from "./store";
+
+const LOADED = ["barbell", "dumbbells", "cable", "machine", "kettlebell"];
+/** True when the exercise needs no external weight (equipment: none, pull-up bar, dip bars, bench, mat, bands). */
+export const isBodyweight = (equipment?: string[] | null) => !(equipment ?? []).some((e) => LOADED.includes(e));
 import type { Key } from "./i18n";
 
 /** Program day (API shape) → items for the workout player. */
@@ -17,6 +21,7 @@ export function dayToItems(day: any): PlayerItem[] {
       reps_max: x.reps_max,
       duration_sec: x.duration_sec,
       rest_sec: x.rest_sec,
+      bodyweight: isBodyweight(x.exercises.equipment),
     }));
 }
 
@@ -24,7 +29,7 @@ export function dayToItems(day: any): PlayerItem[] {
 export function favToItems(list: any[]): PlayerItem[] {
   return list.filter((e) => !e.locked).map((e) => ({
     exercise_id: e.id, slug: e.slug, name_uz: e.name_uz, name_ru: e.name_ru, primary_muscle: e.primary_muscle, unit: e.unit,
-    sets: 3, reps_min: e.unit === "time" ? null : 10, reps_max: e.unit === "time" ? null : 12, duration_sec: e.unit === "time" ? 30 : null, rest_sec: 60,
+    sets: 3, reps_min: e.unit === "time" ? null : 10, reps_max: e.unit === "time" ? null : 12, duration_sec: e.unit === "time" ? 30 : null, rest_sec: 60, bodyweight: isBodyweight(e.equipment),
   }));
 }
 
