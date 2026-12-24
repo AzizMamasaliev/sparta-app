@@ -5,7 +5,7 @@
 // Deployed with verify_jwt = false (see supabase/config.toml).
 import { db, must, premiumUntil, upsertTgUser, type UserRow } from "../_shared/db.ts";
 import { corsHeaders, errorResponse, HttpError, json, num, oneOf, readJson, strArr, todayTashkent } from "../_shared/http.ts";
-import { botToken, botUsername, tg, TgApiError, verifyInitData } from "../_shared/telegram.ts";
+import { botToken, botUsername, signSession, tg, TgApiError, verifyInitData, verifyLoginWidget, verifySession } from "../_shared/telegram.ts";
 import { calcTargets, e1rm, type Goal, portionMacros, type Sex, workoutKcal } from "../_shared/nutrition.ts";
 import { createStarsInvoiceLink, startTrial } from "../_shared/billing.ts";
 import { translit } from "../_shared/parse.ts";
@@ -1171,12 +1171,32 @@ Deno.serve(async (req) => {
     const url = new URL(req.url);
     // Strip the function prefix: /functions/v1/api/... or /api/...
     const path = url.pathname.replace(/^.*?\/api(?=\/|$)/, "") || "/";
+    // Browser login with the Telegram Login Widget → signed web session
+    if (req.method === "POST" && path === "/web/login") {
+      const tgUser = await verifyLoginWidget((await readJson(req)) as Record<string, unknown>, await botToken());
+      if (!tgUser) throw new HttpError(401, "invalid_login");
+      const u = (await db().from("users").select("id, is_admin, first_name").eq("tg_id", tgUser.id).maybeSingle()).data;
+      if (!u) throw new HttpError(403, "not_registered");
+      await track({ id: u.id } as never, "web_login", { admin: !!u.is_admin });
+      return json({ token: await signSession(tgUser.id, await botToken()), is_admin: !!u.is_admin, first_name: u.first_name });
+    }
+
     const match = routes.find((r) => r.method === req.method && r.pattern.test(path));
     if (!match) throw new HttpError(404, "not_found");
 
-    const initData = await verifyInitData(req.headers.get("x-telegram-init-data") ?? "", await botToken());
-    if (!initData) throw new HttpError(401, "invalid_init_data");
-    const { user } = await upsertTgUser(initData.user, initData.start_param);
+    let user: UserRow;
+    const webSession = req.headers.get("x-web-session");
+    if (webSession) {
+      const tgId = await verifySession(webSession, await botToken());
+      if (!tgId) throw new HttpError(401, "session_expired");
+      const row = (await db().from("users").select("*").eq("tg_id", tgId).maybeSingle()).data as UserRow | null;
+      if (!row) throw new HttpError(401, "session_expired");
+      user = row;
+    } else {
+      const initData = await verifyInitData(req.headers.get("x-telegram-init-data") ?? "", await botToken());
+      if (!initData) throw new HttpError(401, "invalid_init_data");
+      user = (await upsertTgUser(initData.user, initData.start_param)).user;
+    }
     if (match.admin && !user.is_admin) throw new HttpError(403, "forbidden");
 
     const [until, tierRes] = await Promise.all([premiumUntil(user.id), db().rpc("user_tier", { p_user: user.id })]);

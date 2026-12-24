@@ -140,3 +140,36 @@ export async function webhookSecret(): Promise<string> {
 }
 
 export const botUsername = () => Deno.env.get("BOT_USERNAME") ?? "Spartafit_bot";
+
+// ---------------------------------------------------------------------
+// Web login (Telegram Login Widget) and web sessions for the browser admin / web app
+// https://core.telegram.org/widgets/login#checking-authorization
+// ---------------------------------------------------------------------
+export async function verifyLoginWidget(data: Record<string, unknown>, token: string, maxAgeSec = 24 * 3600): Promise<TgUser | null> {
+  const hash = String(data.hash ?? "");
+  if (!hash) return null;
+  const check = Object.keys(data).filter((k) => k !== "hash" && data[k] != null && data[k] !== "").sort()
+    .map((k) => `${k}=${data[k]}`).join("\n");
+  const secret = await crypto.subtle.digest("SHA-256", enc.encode(token));
+  if (!safeEqual(toHex(await hmac(secret, check)), hash)) return null;
+  const authDate = Number(data.auth_date ?? 0);
+  if (!authDate || Date.now() / 1000 - authDate > maxAgeSec) return null;
+  return { id: Number(data.id), first_name: String(data.first_name ?? ""), last_name: data.last_name ? String(data.last_name) : undefined, username: data.username ? String(data.username) : undefined } as TgUser;
+}
+
+const SESSION_DAYS = 7;
+async function sessionKey(token: string) {
+  return await hmac(enc.encode("SpartaWebSession"), token);
+}
+/** Signed "tgId.expiry.signature" token for the browser; no server-side storage needed. */
+export async function signSession(tgId: number, token: string): Promise<string> {
+  const exp = Math.floor(Date.now() / 1000) + SESSION_DAYS * 86400;
+  const body = `${tgId}.${exp}`;
+  return `${body}.${toHex(await hmac(await sessionKey(token), body))}`;
+}
+export async function verifySession(raw: string, token: string): Promise<number | null> {
+  const [id, exp, sig] = raw.split(".");
+  if (!id || !exp || !sig || Number(exp) < Date.now() / 1000) return null;
+  const calc = toHex(await hmac(await sessionKey(token), `${id}.${exp}`));
+  return safeEqual(calc, sig) ? Number(id) : null;
+}

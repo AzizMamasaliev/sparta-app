@@ -1,4 +1,5 @@
 import { initData, inTelegram } from "./tg";
+import { WEB_ADMIN, webSession, setWebSession } from "./web";
 
 type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
@@ -6,7 +7,15 @@ export const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ??
   "https://sofubxliyaorrordvssz.supabase.co/functions/v1/api";
 
 /** Browser preview (outside Telegram) or ?mock=1 → in-memory demo backend. */
-export const MOCK = !inTelegram || new URLSearchParams(location.search).has("mock");
+export const MOCK = (!inTelegram && !WEB_ADMIN) || new URLSearchParams(location.search).has("mock");
+
+/** Telegram initData inside Telegram, a signed web session in the browser admin. */
+function authHeaders(): Record<string, string> {
+  const h: Record<string, string> = { "content-type": "application/json" };
+  if (inTelegram) h["x-telegram-init-data"] = initData;
+  else { const s = webSession(); if (s) h["x-web-session"] = s; }
+  return h;
+}
 
 export const EXT_URL = API_URL.replace(/\/api$/, "/ext");
 
@@ -18,7 +27,7 @@ export async function apiExt<T = any>(method: Method, path: string, body?: unkno
   }
   const res = await fetch(EXT_URL + path, {
     method,
-    headers: { "content-type": "application/json", "x-telegram-init-data": initData },
+    headers: authHeaders(),
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
@@ -43,10 +52,14 @@ export async function api<T = any>(method: Method, path: string, body?: unknown)
     try {
       const res = await fetch(API_URL + path, {
         method,
-        headers: { "content-type": "application/json", "x-telegram-init-data": initData },
+        headers: authHeaders(),
         body: body === undefined || method === "GET" ? undefined : JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 401 && WEB_ADMIN) {
+        setWebSession(null);
+        location.reload();
+      }
       if (!res.ok) throw new ApiError(res.status, data.error ?? "http_" + res.status);
       return data as T;
     } catch (e) {

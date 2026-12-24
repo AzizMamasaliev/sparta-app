@@ -17,6 +17,7 @@ import Profile, { EditProfile, Paywall, Squads } from "./screens/Profile";
 import PartnerCabinet from "./screens/PartnerCabinet";
 import Admin, { AdminPartner, AdminUser, AdminUsersOf } from "./screens/Admin";
 import { api } from "./api";
+import { WEB_ADMIN, webLogout } from "./web";
 
 const TABS: [Tab, string, Parameters<typeof t>[0]][] = [
   ["today", "today", "tab_today"], ["train", "train", "tab_train"], ["food", "food", "tab_food"],
@@ -75,6 +76,28 @@ export default function App() {
     return <div className="screen" style={{ paddingTop: "30vh" }}><ErrorBox onRetry={refetch} /></div>;
   if (!me)
     return <div style={{ display: "grid", placeItems: "center", height: "100vh" }}><div className="pulse"><Shield size={72} /></div></div>;
+  if (WEB_ADMIN) {
+    if (!me.user?.is_admin) return <div className="screen center" style={{ paddingTop: "30vh" }}><p>Нет прав администратора.</p><button className="btn dark mt16" onClick={webLogout}>Выйти</button></div>;
+    let ws: JSX.Element;
+    switch (top?.name) {
+      case "adminUser": ws = <AdminUser key={top.id} id={top.id} />; break;
+      case "adminPartner": ws = <AdminPartner key={top.id} id={top.id} />; break;
+      case "adminUsersOf": ws = <AdminUsersOf key={top.id} id={top.id} title={top.title} />; break;
+      default: ws = <Admin />;
+    }
+    return (
+      <div className="app">
+        <div className="webbar">
+          <b>SPARTA · Админ</b>
+          <span className="grow" />
+          <span className="small muted">{me.user?.first_name}</span>
+          <button className="btn dark sm" onClick={webLogout}>Выйти</button>
+        </div>
+        <div key={top ? stack.length + top.name : "admin"}>{ws}</div>
+        {toast && <div className="toast">{toast}</div>}
+      </div>
+    );
+  }
   if (!me.profile?.onboarding_done_at)
     return <Onboarding firstName={me.user?.first_name ?? tgUser?.first_name} onDone={() => (setTab("today"), refetch())} />;
 

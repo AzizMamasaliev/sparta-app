@@ -2,7 +2,7 @@
 
 export const corsHeaders: Record<string, string> = {
   "Access-Control-Allow-Origin": Deno.env.get("APP_ORIGIN") ?? "*",
-  "Access-Control-Allow-Headers": "content-type, x-telegram-init-data, x-cron-secret",
+  "Access-Control-Allow-Headers": "content-type, x-telegram-init-data, x-web-session, x-cron-secret",
   "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
   "Access-Control-Max-Age": "86400",
 };
