@@ -2,6 +2,7 @@
 // The shared secret lives in table app_secrets (key = 'cron'), readable only by the service role.
 //   POST /cron?task=hourly   — expire subscriptions, workout reminders, trial-ending notices
 //   POST /cron?task=weekly   — Sunday 20:00: weekly reports + squad league results in groups
+import { autoAssignCoaches } from "../_shared/coach.ts";
 import { db } from "../_shared/db.ts";
 import { json, nowTashkent, todayTashkent } from "../_shared/http.ts";
 import { t } from "../_shared/i18n.ts";
@@ -166,6 +167,19 @@ async function hourly() {
       }
     }
   }
+  // 4a) VIP coaching: assign a coach after 24 h without a choice; end coaching when VIP has ended
+  let coaches = 0;
+  try {
+    coaches = await autoAssignCoaches();
+    const act = ((await sb.from("coach_assignments").select("id, client_id").eq("status", "active")).data ?? []) as Row[];
+    for (const a of act) {
+      const tier = Number((await sb.rpc("user_tier", { p_user: a.client_id })).data ?? 0);
+      if (tier < 3) await sb.from("coach_assignments").update({ status: "ended", ended_at: new Date().toISOString(), end_reason: "vip_ended" }).eq("id", a.id);
+    }
+  } catch (e) {
+    console.error("coaching", e);
+  }
+
   // 4b) Body measurements: Sundays at 11:00, if the last one is older than 14 days and we have not asked in 13 days
   let measure = 0;
   if (hour === 11 && weekday === 7) {
@@ -230,7 +244,7 @@ async function hourly() {
       }
     }
   }
-  return { expired, surveys, inactive, reminders, trials, streaks, digest, measure, motivation, outreach };
+  return { expired, surveys, inactive, reminders, trials, streaks, digest, measure, coaches, motivation, outreach };
 }
 
 async function weekly() {

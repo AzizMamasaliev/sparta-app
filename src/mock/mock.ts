@@ -167,7 +167,7 @@ function route(method: string, path: string, h: H) {
 
 route("GET", "/me", () => ({
   user: { ...st.user, is_admin: new URLSearchParams(location.search).has("admin") },
-  partner: new URLSearchParams(location.search).has("partner") ? { id: "t1", name: "Алишер Каримов", code: "ALISHER" } : null, profile: st.profile, stats: st.stats, premium: premium(), tier: premium() ? 2 : 0, premium_until: st.premiumUntil,
+  partner: new URLSearchParams(location.search).has("partner") ? { id: "t1", name: "Алишер Каримов", code: "ALISHER" } : null, profile: st.profile, stats: st.stats, premium: premium(), tier: new URLSearchParams(location.search).has("vip") ? 3 : premium() ? 2 : 0, premium_until: st.premiumUntil,
   active_program: st.up ? { ...st.up, programs: programs.find((p) => p.id === st.up.program_id) } : null,
 }));
 route("POST", "/lang", ({ body }) => ((st.user.lang = body.lang), { ok: true }));
@@ -471,6 +471,38 @@ route("GET", "/partner/clients", () => ({ clients: ["Бахадыр", "Нилу�
 })) }));
 route("POST", "/admin/users/:id/message", () => ({ ok: true }));
 route("POST", "/admin/grant", () => ({ premium_until: new Date(Date.now() + 30 * 86400e3).toISOString() }));
+
+// --- Trainers & VIP (demo)
+const now = () => new Date().toISOString();
+const coachMsgs: Any[] = [
+  { id: 1, sender: "coach", text: "Здравствуйте! Я Алишер, Ваш тренер. Какая у Вас цель и сколько дней в неделю готовы заниматься?", created_at: new Date(Date.now() - 864e5).toISOString(), read_at: now() },
+  { id: 2, sender: "client", text: "Хочу сбросить 6 кг к лету, могу 3 раза в неделю", created_at: new Date(Date.now() - 8e7).toISOString(), read_at: now() },
+  { id: 3, sender: "coach", text: "Отлично. Добавил программу на 3 дня и план питания — загляните во вкладку «План».", created_at: new Date(Date.now() - 36e5).toISOString(), read_at: null },
+];
+const coachPlans: Any[] = [
+  { id: "p1", kind: "program", title: "Похудение — неделя 1", body: { days: [{ title: "День 1 · Ноги", items: [{ exercise_id: "x", sets: 3, reps: 12, rest_sec: 60 }, { exercise_id: "x", sets: 3, reps: 15, rest_sec: 45 }] }, { title: "День 2 · Верх", items: [{ exercise_id: "x", sets: 4, reps: 10, rest_sec: 60 }] }] }, created_at: now() },
+  { id: "p2", kind: "diet", title: "План питания", body: { kcal: 1850, protein_g: 140, fat_g: 60, carbs_g: 180, notes: "Завтрак: овсянка 60 г + 2 яйца\nОбед: рис 100 г + курица 150 г + овощи\nУжин: творог 200 г" }, created_at: now() },
+  { id: "p3", kind: "task", title: "Задание", body: { text: "8 000 шагов каждый день" }, due_on: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10), done_at: null, created_at: now() },
+];
+const COACH = { id: "t1", name: "Алишер Каримов", city: "Ташкент", specialization: ["Похудение", "Сила"], bio: "8 лет в фитнесе, КМС по пауэрлифтингу." };
+route("GET", "/coach", () => ({ vip: true, coach: COACH, unread: 1, plans: coachPlans }));
+route("GET", "/coach/messages", () => ({ items: coachMsgs }));
+route("POST", "/coach/messages", ({ body }: Any) => { const m = { id: Date.now(), sender: "client", text: body.text, created_at: now(), read_at: null }; coachMsgs.push(m); return m; });
+route("POST", "/coach/plans/:id/done", ({ params }: Any) => { const p = coachPlans.find((x) => x.id === params.id); if (p) p.done_at = p.done_at ? null : now(); return { ok: true }; });
+route("GET", "/partner/coach-profile", () => ({ ...COACH, kind: "trainer", accepts_vip: true, vip_capacity: 15, load: 2 }));
+route("PATCH", "/partner/coach-profile", () => ({ ok: true }));
+route("GET", "/partner/vip", () => ({ capacity: 15, items: [
+  { client_id: "c0", name: "Бахадыр", profile: { goal: "lose", weight_kg: 92 }, stats: { current_streak: 5, workouts_total: 14 }, unread: 2 },
+  { client_id: "c1", name: "Нилуфар", profile: { goal: "tone", weight_kg: 61 }, stats: { current_streak: 2, workouts_total: 6 }, unread: 0 },
+] }));
+route("GET", "/partner/vip/:cid", () => ({ name: "Бахадыр", profile: { sex: "male", birth_year: 1994, height_cm: 180, weight_kg: 92, target_weight_kg: 84, goal: "lose", level: "beginner", days_per_week: 3, place: "gym", kcal_target: 2100, protein_g: 150, fat_g: 70, carbs_g: 210, health_flags: [] },
+  stats: { current_streak: 5, workouts_total: 14, last_active_on: now().slice(0, 10) }, workouts: [{ id: "w1", title: "Ноги", finished_at: now(), duration_sec: 3100 }],
+  metrics: [{ measured_on: now().slice(0, 10), weight_kg: 92, waist_cm: 98 }], plans: coachPlans, food_week: [{ day: now().slice(0, 10), kcal: 2240 }], messages: coachMsgs }));
+route("POST", "/partner/vip/:cid/messages", ({ body }: Any) => ({ id: Date.now(), sender: "coach", text: body.text, created_at: now(), read_at: null }));
+route("POST", "/partner/vip/:cid/plans", () => ({ ok: true }));
+route("GET", "/admin/coaches", () => ({ items: [{ ...COACH, accepts_vip: true, vip_capacity: 15, is_active: true, linked: true, load: 2 }] }));
+route("GET", "/admin/users/:id/coach", () => ({ coach: { id: "t1", name: COACH.name, source: "own", since: now() } }));
+route("POST", "/admin/users/:id/coach", () => ({ ok: true }));
 
 export async function mockApi(method: string, path: string, body: unknown) {
   await new Promise((r) => setTimeout(r, 120));

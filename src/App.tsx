@@ -13,6 +13,7 @@ import Player from "./screens/Player";
 import Food from "./screens/Food";
 import Progress from "./screens/Progress";
 import Rewards from "./screens/Rewards";
+import CoachScreen, { CoachClient } from "./screens/Coach";
 import Profile, { EditProfile, Paywall, Squads } from "./screens/Profile";
 import PartnerCabinet from "./screens/PartnerCabinet";
 import Admin, { AdminPartner, AdminUser, AdminUsersOf } from "./screens/Admin";
@@ -37,6 +38,12 @@ export default function App() {
 
   // Deep links from the bot: startapp=program_<slug>
   useEffect(() => {
+    if (me?.profile?.onboarding_done_at && (startParam === "coach" || startParam === "partner") && !sessionStorage.getItem("sp_deeplink")) {
+      sessionStorage.setItem("sp_deeplink", "1");
+      setTab("profile");
+      go({ name: startParam });
+      return;
+    }
     if (me?.profile?.onboarding_done_at && startParam?.startsWith("program_") && !sessionStorage.getItem("sp_deeplink")) {
       sessionStorage.setItem("sp_deeplink", "1");
       setTab("train");
@@ -116,6 +123,8 @@ export default function App() {
       case "adminUser": screen = <AdminUser key={top.id} id={top.id} />; break;
       case "adminPartner": screen = <AdminPartner key={top.id} id={top.id} />; break;
       case "rewards": screen = <Rewards />; break;
+      case "coach": screen = <CoachScreen />; break;
+      case "coachClient": screen = <CoachClient key={top.id} id={top.id} name={top.title} />; break;
       case "adminUsersOf": screen = <AdminUsersOf key={top.id} id={top.id} title={top.title} />; break;
     }
   } else {
@@ -124,7 +133,7 @@ export default function App() {
       progress: <Progress me={me} />, profile: <Profile me={me} />,
     }[tab];
   }
-  const hideTabs = top && ["player", "paywall", "exercise", "program", "editProfile", "admin", "partner", "adminUser", "adminPartner", "adminUsersOf", "rewards"].includes(top.name);
+  const hideTabs = top && ["player", "paywall", "exercise", "program", "editProfile", "admin", "partner", "adminUser", "adminPartner", "adminUsersOf", "rewards", "coach", "coachClient"].includes(top.name);
 
   return (
     <div className="app">

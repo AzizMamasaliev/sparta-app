@@ -5,6 +5,7 @@ import { db, must, type UserRow } from "./db.ts";
 import { HttpError } from "./http.ts";
 import { tg } from "./telegram.ts";
 import { adminChatIds } from "./admin.ts";
+import { onVipStart } from "./coach.ts";
 
 export interface Plan {
   id: string;
@@ -113,12 +114,13 @@ export async function activatePayment(args: {
   await track(user, "payment_success", { plan: plan.id, provider: args.provider, amount: args.amount, currency: args.currency });
   await sb.rpc("check_rewards", { p_user: args.userId });
 
-  // Individual plan: the owner assigns a personal trainer by hand
+  // VIP: own trainer (came by a trainer's link) or a prompt to choose one; the owner is told as well
   if ((plan as Plan & { tier?: number }).tier === 3) {
+    await onVipStart(args.userId).catch((e) => console.error("onVipStart", e));
     const u = (await sb.from("users").select("tg_id, first_name, username").eq("id", args.userId).maybeSingle()).data;
     const who = [u?.first_name, u?.username ? "@" + u.username : null].filter(Boolean).join(" ");
     for (const chat of await adminChatIds()) {
-      await tg("sendMessage", { chat_id: chat, text: `🏅 Новый клиент VIP: ${who || u?.tg_id}\nНазначьте ему тренера и свяжитесь в течение дня.` }).catch(() => {});
+      await tg("sendMessage", { chat_id: chat, text: `🏅 Новый клиент VIP: ${who || u?.tg_id}\nТренер назначится автоматически (свой / выбор клиента / по очереди через 24 ч). Сменить можно в админке.` }).catch(() => {});
     }
   }
 

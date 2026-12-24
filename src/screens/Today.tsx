@@ -42,6 +42,7 @@ export default function Today({ me }: { me: any }) {
       </div>
 
       <Motivation />
+      {(me?.tier ?? 0) >= 3 && <CoachCard />}
 
       <div className="card tight mt16">
         <div className="row between small">
@@ -214,5 +215,22 @@ function Motivation() {
       </div>
       <button className="xs dim" aria-label="close" onClick={close}>✕</button>
     </div>
+  );
+}
+
+function CoachCard() {
+  const lang = useLang();
+  const d = useQuery<any>("/coach", 30_000).data;
+  if (!d?.vip) return null;
+  const ru = lang === "ru";
+  return (
+    <button className="card mt16 row press" style={{ width: "100%", textAlign: "left", gap: 12, borderColor: "rgba(217,168,91,.35)" }} onClick={() => go({ name: "coach" })}>
+      <span style={{ fontSize: 28 }}>👑</span>
+      <span className="grow">
+        <b>{d.coach ? d.coach.name : ru ? "Выберите личного тренера" : "Shaxsiy murabbiyni tanlang"}</b>
+        <div className="xs muted">{d.coach ? (d.unread ? (ru ? `Новых сообщений: ${d.unread}` : `Yangi xabarlar: ${d.unread}`) : (ru ? "Ваш тренер · чат и план" : "Murabbiyingiz · chat va reja")) : (ru ? "Входит в VIP" : "VIP’ga kiradi")}</div>
+      </span>
+      {d.unread > 0 && <span className="tag gold">{d.unread}</span>}
+    </button>
   );
 }

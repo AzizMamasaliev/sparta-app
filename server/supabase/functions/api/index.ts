@@ -10,6 +10,7 @@ import { calcTargets, e1rm, type Goal, portionMacros, type Sex, workoutKcal } fr
 import { createStarsInvoiceLink, startTrial } from "../_shared/billing.ts";
 import { translit } from "../_shared/parse.ts";
 import { logError, track } from "../_shared/track.ts";
+import { activeAssignment, assignCoach, notifyMessage } from "../_shared/coach.ts";
 
 const GOALS = ["lose", "gain", "tone", "health", "strength"] as const;
 const LEVELS = ["beginner", "intermediate", "advanced"] as const;
@@ -177,10 +178,10 @@ async function saveProfile(user: UserRow, body: Record<string, unknown>, finishO
     bmi: t.bmi,
     bmr: t.bmr,
     tdee: t.tdee,
-    kcal_target: t.kcal_target,
-    protein_g: t.protein_g,
-    fat_g: t.fat_g,
-    carbs_g: t.carbs_g,
+    // A trainer's diet (VIP) keeps its targets until the trainer changes them
+    ...((current as Record<string, unknown>)?.coach_diet
+      ? {}
+      : { kcal_target: t.kcal_target, protein_g: t.protein_g, fat_g: t.fat_g, carbs_g: t.carbs_g }),
     water_ml: t.water_ml,
     ...(finishOnboarding && !current.onboarding_done_at ? { onboarding_done_at: new Date().toISOString() } : {}),
   };
@@ -802,6 +803,240 @@ route("GET", "/progress", async ({ user }) => {
   ]);
   return { metrics: metrics.data ?? [], workouts: workouts.data ?? [], records: prs.data ?? [], achievements: achievements.data ?? [] };
 });
+
+// ---------------------------------------------------------------------
+// Trainers & VIP: client side
+// ---------------------------------------------------------------------
+const COACH_PUBLIC = (p: Record<string, any>) => ({ id: p.id, name: p.name, bio: p.bio, specialization: p.specialization ?? [], photo_url: p.photo_url, city: p.city, instagram: p.instagram });
+const EX_COLS = "id, slug, name_uz, name_ru, unit, equipment, thumb_url, primary_muscle";
+
+async function myAssignment(userId: string) {
+  const a = await activeAssignment(userId);
+  if (!a) throw new HttpError(404, "no_coach");
+  return a;
+}
+
+route("GET", "/coach", async ({ user, tier }) => {
+  if (tier < 3) return { vip: false };
+  const sb = db();
+  const a = await activeAssignment(user.id);
+  if (!a) return { vip: true, coach: null, coaches: (((await sb.rpc("available_coaches")).data ?? []) as Record<string, any>[]).map(COACH_PUBLIC) };
+  const [unread, plans] = await Promise.all([
+    sb.from("coach_messages").select("id", { count: "exact", head: true }).eq("assignment_id", a.id).eq("sender", "coach").is("read_at", null),
+    sb.from("coach_plans").select("id, kind, title, body, due_on, done_at, created_at").eq("assignment_id", a.id).order("created_at", { ascending: false }).limit(60),
+  ]);
+  return { vip: true, assignment_id: a.id, since: a.created_at, coach: COACH_PUBLIC(a.partners), unread: unread.count ?? 0, plans: plans.data ?? [] };
+});
+
+route("POST", "/coach/choose", async ({ user, tier, body }) => {
+  if (tier < 3) throw new HttpError(402, "tier_required");
+  const id = String(body.coach_id ?? "");
+  const free = ((await db().rpc("available_coaches")).data ?? []) as { id: string }[];
+  if (!free.some((c) => c.id === id)) throw new HttpError(409, "coach_unavailable");
+  await assignCoach(user.id, id, "chosen");
+  return { ok: true };
+});
+
+async function chat(assignmentId: string, readerSide: "client" | "coach") {
+  const sb = db();
+  const other = readerSide === "client" ? "coach" : "client";
+  await sb.from("coach_messages").update({ read_at: new Date().toISOString() }).eq("assignment_id", assignmentId).eq("sender", other).is("read_at", null);
+  const rows = (await sb.from("coach_messages").select("id, sender, text, created_at, read_at").eq("assignment_id", assignmentId).order("id", { ascending: false }).limit(150)).data ?? [];
+  return rows.reverse();
+}
+
+async function postMessage(assignmentId: string, sender: "client" | "coach", text: unknown) {
+  const t = String(text ?? "").trim().slice(0, 4000);
+  if (!t) throw new HttpError(400, "empty");
+  const row = must(await db().from("coach_messages").insert({ assignment_id: assignmentId, sender, text: t }).select("id, sender, text, created_at, read_at").single(), "coach.msg");
+  await notifyMessage(assignmentId, sender === "client" ? "coach" : "client", t);
+  return row;
+}
+
+route("GET", "/coach/messages", async ({ user }) => ({ items: await chat((await myAssignment(user.id)).id, "client") }));
+route("POST", "/coach/messages", async ({ user, body }) => postMessage((await myAssignment(user.id)).id, "client", body.text));
+
+route("POST", "/coach/plans/:id/done", async ({ user, params }) => {
+  const a = await myAssignment(user.id);
+  const sb = db();
+  const plan = (await sb.from("coach_plans").select("id, done_at").eq("id", params.id).eq("assignment_id", a.id).maybeSingle()).data;
+  if (!plan) throw new HttpError(404, "not_found");
+  const done_at = plan.done_at ? null : new Date().toISOString();
+  await sb.from("coach_plans").update({ done_at }).eq("id", plan.id);
+  return { done_at };
+});
+
+/** A trainer's program with exercise details, ready for the workout player. */
+route("GET", "/coach/program/:id", async ({ user, params }) => {
+  const a = await myAssignment(user.id);
+  const sb = db();
+  const plan = (await sb.from("coach_plans").select("id, title, body").eq("id", params.id).eq("assignment_id", a.id).eq("kind", "program").maybeSingle()).data as Record<string, any> | null;
+  if (!plan) throw new HttpError(404, "not_found");
+  const ids = [...new Set(((plan.body?.days ?? []) as any[]).flatMap((d) => (d.items ?? []).map((i: any) => i.exercise_id)))];
+  const ex = ids.length ? (await sb.from("exercises").select(EX_COLS).in("id", ids)).data ?? [] : [];
+  return { ...plan, exercises: ex };
+});
+
+// ---------------------------------------------------------------------
+// Trainers & VIP: trainer side (partner of kind "trainer")
+// ---------------------------------------------------------------------
+async function myCoachPartner(userId: string) {
+  const p = (await db().from("partners").select("id, name, kind, bio, specialization, photo_url, accepts_vip, vip_capacity").eq("user_id", userId).eq("is_active", true).maybeSingle()).data;
+  if (!p) throw new HttpError(403, "not_partner");
+  return p as Record<string, any>;
+}
+async function coachAssignment(userId: string, clientId: string) {
+  const p = await myCoachPartner(userId);
+  const a = (await db().from("coach_assignments").select("id, client_id, created_at, source").eq("coach_id", p.id).eq("client_id", clientId).eq("status", "active").maybeSingle()).data;
+  if (!a) throw new HttpError(404, "not_your_client");
+  return a as Record<string, any>;
+}
+
+route("GET", "/partner/coach-profile", async ({ user }) => {
+  const p = await myCoachPartner(user.id);
+  const load = (await db().from("coach_assignments").select("id", { count: "exact", head: true }).eq("coach_id", p.id).eq("status", "active")).count ?? 0;
+  return { ...p, load };
+});
+
+route("PATCH", "/partner/coach-profile", async ({ user, body }) => {
+  const p = await myCoachPartner(user.id);
+  const patch: Record<string, unknown> = {};
+  if (body.bio !== undefined) patch.bio = String(body.bio ?? "").slice(0, 600) || null;
+  if (body.specialization !== undefined) patch.specialization = strArr(body.specialization, null, "specialization", 8).map((x) => x.slice(0, 40));
+  if (body.accepts_vip !== undefined) patch.accepts_vip = !!body.accepts_vip;
+  if (body.vip_capacity !== undefined) patch.vip_capacity = num(body.vip_capacity, 0, 200, "vip_capacity");
+  if (body.kind === "trainer" && p.kind !== "trainer") patch.kind = "trainer";
+  return must(await db().from("partners").update(patch).eq("id", p.id).select("id, bio, specialization, accepts_vip, vip_capacity, kind").single(), "coach.profile");
+});
+
+route("GET", "/partner/vip", async ({ user }) => {
+  const p = await myCoachPartner(user.id);
+  const sb = db();
+  const rows = ((await sb.from("coach_assignments").select("id, client_id, created_at, source, users!coach_assignments_client_id_fkey(first_name, last_name, last_seen_at)")
+    .eq("coach_id", p.id).eq("status", "active").order("created_at", { ascending: false })).data ?? []) as Record<string, any>[];
+  const ids = rows.map((r) => r.client_id);
+  const aids = rows.map((r) => r.id);
+  const [profiles, stats, unread] = ids.length
+    ? await Promise.all([
+      sb.from("profiles").select("user_id, goal, weight_kg, target_weight_kg, level").in("user_id", ids),
+      sb.from("user_stats").select("user_id, current_streak, last_active_on, workouts_total").in("user_id", ids),
+      sb.from("coach_messages").select("assignment_id").in("assignment_id", aids).eq("sender", "client").is("read_at", null),
+    ])
+    : [{ data: [] }, { data: [] }, { data: [] }];
+  const by = (arr: any[] | null, k: string) => new Map((arr ?? []).map((x) => [x[k], x]));
+  const P = by(profiles.data, "user_id"), S = by(stats.data, "user_id");
+  const U = new Map<string, number>();
+  for (const m of (unread.data ?? []) as any[]) U.set(m.assignment_id, (U.get(m.assignment_id) ?? 0) + 1);
+  return {
+    capacity: p.vip_capacity,
+    items: rows.map((r) => ({
+      client_id: r.client_id, since: r.created_at, source: r.source,
+      name: [r.users?.first_name, r.users?.last_name].filter(Boolean).join(" ") || "—",
+      last_seen_at: r.users?.last_seen_at, profile: P.get(r.client_id) ?? null, stats: S.get(r.client_id) ?? null, unread: U.get(r.id) ?? 0,
+    })),
+  };
+});
+
+route("GET", "/partner/vip/:cid", async ({ user, params }) => {
+  const a = await coachAssignment(user.id, params.cid);
+  const sb = db();
+  const cid = a.client_id;
+  const [u, profile, stats, workouts, metrics, plans, food] = await Promise.all([
+    sb.from("users").select("first_name, last_name, lang").eq("id", cid).single(),
+    sb.from("profiles").select("sex, birth_year, height_cm, weight_kg, target_weight_kg, goal, level, place, days_per_week, kcal_target, protein_g, fat_g, carbs_g, coach_diet, health_flags").eq("user_id", cid).maybeSingle(),
+    sb.from("user_stats").select("current_streak, best_streak, workouts_total, last_active_on").eq("user_id", cid).maybeSingle(),
+    sb.from("workouts").select("id, title, finished_at, duration_sec, total_volume_kg").eq("user_id", cid).not("finished_at", "is", null).order("finished_at", { ascending: false }).limit(12),
+    sb.from("body_metrics").select("measured_on, weight_kg, waist_cm, chest_cm, hips_cm, arm_cm, thigh_cm, calf_cm").eq("user_id", cid).order("measured_on", { ascending: false }).limit(12),
+    sb.from("coach_plans").select("id, kind, title, body, due_on, done_at, created_at").eq("assignment_id", a.id).order("created_at", { ascending: false }).limit(60),
+    sb.from("food_logs").select("logged_on, kcal").eq("user_id", cid).gte("logged_on", new Date(Date.now() - 7 * 86400_000).toISOString().slice(0, 10)),
+  ]);
+  const kcalByDay: Record<string, number> = {};
+  for (const f of (food.data ?? []) as any[]) kcalByDay[f.logged_on] = (kcalByDay[f.logged_on] ?? 0) + Number(f.kcal ?? 0);
+  return {
+    client_id: cid, since: a.created_at,
+    name: [u.data?.first_name, u.data?.last_name].filter(Boolean).join(" "),
+    profile: profile.data, stats: stats.data, workouts: workouts.data ?? [], metrics: metrics.data ?? [], plans: plans.data ?? [],
+    food_week: Object.entries(kcalByDay).sort().map(([day, kcal]) => ({ day, kcal: Math.round(kcal) })),
+    messages: await chat(a.id, "coach"),
+  };
+});
+
+route("POST", "/partner/vip/:cid/messages", async ({ user, params, body }) => postMessage((await coachAssignment(user.id, params.cid)).id, "coach", body.text));
+
+route("POST", "/partner/vip/:cid/plans", async ({ user, params, body }) => {
+  const a = await coachAssignment(user.id, params.cid);
+  const kind = oneOf(body.kind, ["program", "diet", "task"] as const, "kind");
+  const title = String(body.title ?? "").trim().slice(0, 120) || (kind === "diet" ? "План питания" : kind === "program" ? "Программа" : "Задание");
+  const b = (body.body ?? {}) as Record<string, any>;
+  const sb = db();
+  let clean: Record<string, unknown> = {};
+  if (kind === "program") {
+    const days = (Array.isArray(b.days) ? b.days : []).slice(0, 7).map((d: any, i: number) => ({
+      title: String(d.title ?? `День ${i + 1}`).slice(0, 60),
+      items: (Array.isArray(d.items) ? d.items : []).slice(0, 15).map((it: any) => ({
+        exercise_id: String(it.exercise_id), sets: num(it.sets ?? 3, 1, 10, "sets"), reps: num(it.reps ?? 10, 1, 100, "reps"),
+        rest_sec: num(it.rest_sec ?? 60, 10, 600, "rest_sec"), note: it.note ? String(it.note).slice(0, 120) : undefined,
+      })),
+    })).filter((d: any) => d.items.length);
+    if (!days.length) throw new HttpError(400, "empty_program");
+    clean = { days };
+  } else if (kind === "diet") {
+    clean = {
+      kcal: num(b.kcal, 800, 6000, "kcal"), protein_g: num(b.protein_g, 20, 400, "protein_g"),
+      fat_g: num(b.fat_g, 10, 300, "fat_g"), carbs_g: num(b.carbs_g, 0, 800, "carbs_g"),
+      notes: b.notes ? String(b.notes).slice(0, 2000) : null,
+    };
+    // The client's daily targets follow the trainer's diet
+    await sb.from("profiles").update({ kcal_target: clean.kcal, protein_g: clean.protein_g, fat_g: clean.fat_g, carbs_g: clean.carbs_g, coach_diet: true }).eq("user_id", a.client_id);
+  } else {
+    const text = String(b.text ?? "").trim().slice(0, 600);
+    if (!text) throw new HttpError(400, "empty_task");
+    clean = { text };
+  }
+  const due_on = body.due_on ? String(body.due_on).slice(0, 10) : null;
+  const plan = must(await sb.from("coach_plans").insert({ assignment_id: a.id, kind, title, body: clean, due_on }).select("*").single(), "coach.plan");
+  await notifyMessage(a.id, "client", `📋 ${title}`);
+  return plan;
+});
+
+route("DELETE", "/partner/vip/plans/:id", async ({ user, params }) => {
+  const p = await myCoachPartner(user.id);
+  const sb = db();
+  const plan = (await sb.from("coach_plans").select("id, kind, coach_assignments!inner(coach_id, client_id)").eq("id", params.id).maybeSingle()).data as Record<string, any> | null;
+  if (!plan || plan.coach_assignments.coach_id !== p.id) throw new HttpError(404, "not_found");
+  await sb.from("coach_plans").delete().eq("id", plan.id);
+  if (plan.kind === "diet") await sb.from("profiles").update({ coach_diet: false }).eq("user_id", plan.coach_assignments.client_id);
+  return { ok: true };
+});
+
+// ---------------------------------------------------------------------
+// Trainers & VIP: owner
+// ---------------------------------------------------------------------
+route("GET", "/admin/coaches", async () => {
+  const sb = db();
+  const trainers = ((await sb.from("partners").select("id, name, city, accepts_vip, vip_capacity, user_id, is_active").eq("kind", "trainer").order("name")).data ?? []) as Record<string, any>[];
+  const loads = ((await sb.from("coach_assignments").select("coach_id").eq("status", "active")).data ?? []) as { coach_id: string }[];
+  const L = new Map<string, number>();
+  for (const l of loads) L.set(l.coach_id, (L.get(l.coach_id) ?? 0) + 1);
+  return { items: trainers.map((t) => ({ ...t, load: L.get(t.id) ?? 0, linked: !!t.user_id })) };
+}, true);
+
+route("GET", "/admin/users/:id/coach", async ({ params }) => {
+  const a = await activeAssignment(params.id);
+  return { coach: a ? { id: a.coach_id, name: a.partners.name, source: a.source, since: a.created_at } : null };
+}, true);
+
+route("POST", "/admin/users/:id/coach", async ({ params, body }) => {
+  const sb = db();
+  if (!body.partner_id) {
+    await sb.from("coach_assignments").update({ status: "ended", ended_at: new Date().toISOString(), end_reason: "admin" }).eq("client_id", params.id).eq("status", "active");
+    return { coach: null };
+  }
+  const p = (await sb.from("partners").select("id, kind, user_id").eq("id", String(body.partner_id)).maybeSingle()).data;
+  if (!p || p.kind !== "trainer" || !p.user_id) throw new HttpError(409, "not_a_linked_trainer");
+  await assignCoach(params.id, p.id, "admin", "admin");
+  return { ok: true };
+}, true);
 
 // ---------------------------------------------------------------------
 // Motivation of the day and rewards with progress

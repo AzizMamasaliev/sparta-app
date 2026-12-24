@@ -25,6 +25,7 @@ const paths: Record<string, ReactNode> = {
   search: <><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></>,
   info: <><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5M12 8h.01" /></>,
   warn: <><path d="M12 4 21 19.5H3z" /><path d="M12 10v4M12 17h.01" /></>,
+  crown: <><path d="M4 8l4 4 4-7 4 7 4-4-2 10H6z" /><path d="M6 21h12" /></>,
   trophy: <><path d="M8 4h8v5a4 4 0 0 1-8 0z" /><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v3.5M8.5 20h7M10 16.5h4" /></>,
   users: <><circle cx="9" cy="9" r="3.5" /><path d="M3 19c.9-3 3.2-4.5 6-4.5s5.1 1.5 6 4.5" /><path d="M15.5 5.6a3.5 3.5 0 0 1 0 6.8M17.5 14.8c1.6.6 2.8 2 3.5 4.2" /></>,
   globe: <><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.2 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.2-3.5-8.5s1.1-6.1 3.5-8.5z" /></>,

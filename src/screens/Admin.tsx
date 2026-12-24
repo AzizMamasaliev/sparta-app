@@ -299,6 +299,7 @@ export function AdminUser({ id }: { id: string }) {
             <div className="xs muted">Источник: {u.partners?.name ? `${u.partners.name} (${u.partners.code})` : u.first_source ?? "органика"}{u.first_channel ? ` / ${u.first_channel}` : ""}</div>
             {u.blocked_bot && <div className="xs mt4" style={{ color: "var(--red, #e5484d)" }}>⛔ Заблокировал бота{u.blocked_at ? ` ${dt(u.blocked_at)}` : ""}</div>}
           </div>
+          <AdminCoach userId={id} />
           <Section title="Связаться">
             <div className="row gap8">
               {u.username
@@ -736,5 +737,40 @@ export function AdminUsersOf({ id, title }: { id: string; title: string }) {
         ))}
       </div>
     </div>
+  );
+}
+
+/** VIP: current trainer of a client and manual (re)assignment by the owner. */
+function AdminCoach({ userId }: { userId: string }) {
+  const cur = useQuery<any>(`/admin/users/${userId}/coach`, 30_000);
+  const list = useQuery<any>("/admin/coaches", 60_000).data?.items ?? [];
+  const [sel, setSel] = useState("");
+  async function assign(partner_id: string | null) {
+    try {
+      await api("POST", `/admin/users/${userId}/coach`, { partner_id });
+      toast(partner_id ? "Тренер назначен, обоим пришло уведомление" : "Тренер снят");
+      invalidate(`/admin/users/${userId}/coach`);
+      invalidate("/admin/coaches");
+    } catch {
+      toast("Не удалось: тренер должен быть подключён к кабинету");
+    }
+  }
+  const c = cur.data?.coach;
+  const SRC: Record<string, string> = { own: "свой клиент", chosen: "выбрал сам", auto: "по очереди", admin: "назначен Вами" };
+  return (
+    <Section title="Тренер (VIP)">
+      <div className="card tight">
+        <div className="small">{c ? <>👑 <b>{c.name}</b> · {SRC[c.source] ?? c.source} · с {new Date(c.since).toLocaleDateString("ru-RU")}</> : "Тренер не назначен"}</div>
+        <div className="row mt8" style={{ gap: 8 }}>
+          <select className="input grow" value={sel} onChange={(e) => setSel(e.target.value)}>
+            <option value="">Выберите тренера…</option>
+            {list.filter((t: any) => t.linked && t.is_active).map((t: any) => <option key={t.id} value={t.id}>{t.name} · {t.load}/{t.vip_capacity}{t.accepts_vip ? "" : " (не принимает)"}</option>)}
+          </select>
+          <button className="btn gold sm" disabled={!sel} onClick={() => assign(sel)}>{c ? "Сменить" : "Назначить"}</button>
+        </div>
+        {c && <button className="xs mt8" style={{ color: "var(--red, #e5675f)" }} onClick={() => confirm("Снять тренера с клиента?") && assign(null)}>Снять тренера</button>}
+        {!list.length && <p className="xs dim mt8">Пока нет тренеров-партнёров. Они появятся, когда тренер подключится через /partner.</p>}
+      </div>
+    </Section>
   );
 }

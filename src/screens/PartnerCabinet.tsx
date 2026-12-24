@@ -1,5 +1,6 @@
 // Partner cabinet: a trainer / blogger / gym sees only their own clients, channels and income.
 import { useState } from "react";
+import { CoachTab } from "./Coach";
 import { useQuery } from "../api";
 import { toast } from "../store";
 import { haptic } from "../tg";
@@ -52,21 +53,22 @@ function Kpi({ v, l, hint }: { v: unknown; l: string; hint?: string }) {
 export default function PartnerCabinet() {
   const L = useLang() === "ru" ? 1 : 0;
   const tr = (k: keyof typeof D) => D[k][L];
-  const [tab, setTab] = useState<"overview" | "clients" | "links">("overview");
+  const [tab, setTab] = useState<"overview" | "clients" | "links" | "vip">("overview");
   const [days, setDays] = useState(30);
   const { data, error, refetch } = useQuery<Any>(`/partner/overview?days=${days}`, 60_000);
   return (
     <div className="screen">
       <TopBar title={data?.partner?.name ?? tr("title")} />
       <div className="seg">
-        {(["overview", "clients", "links"] as const).map((id) => (
-          <button key={id} className={tab === id ? "on" : ""} onClick={() => (haptic.select(), setTab(id))}>{tr(id)}</button>
+        {(["overview", "clients", "vip", "links"] as const).map((id) => (
+          <button key={id} className={tab === id ? "on" : ""} onClick={() => (haptic.select(), setTab(id))}>{id === "vip" ? "VIP" : tr(id)}</button>
         ))}
       </div>
       {error && <div className="mt16"><ErrorBox onRetry={refetch} /></div>}
       {!data && !error && <div className="mt16"><Loading /></div>}
       {data && tab === "overview" && <Overview data={data} days={days} setDays={setDays} tr={tr} L={L} />}
       {tab === "clients" && <Clients tr={tr} L={L} />}
+      {tab === "vip" && <CoachTab />}
       {data && tab === "links" && (
         <Section title={tr("links")}>
           <p className="small muted mb8">{tr("linksHint")}</p>

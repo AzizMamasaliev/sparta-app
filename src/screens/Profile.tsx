@@ -80,6 +80,7 @@ export default function Profile({ me }: { me: any }) {
       </Section>
 
       <div className="col mt24">
+        {item("crown", lang === "ru" ? "Мой тренер" : "Mening murabbiyim", () => go({ name: "coach" }), (me?.tier ?? 0) >= 3 ? (lang === "ru" ? "Чат, программа и питание от тренера" : "Murabbiy bilan chat, dastur va ovqat") : (lang === "ru" ? "Личный тренер — в тарифе VIP" : "Shaxsiy murabbiy — VIP tarifda"))}
         {item("trophy", lang === "ru" ? "Мои награды" : "Mukofotlarim", () => go({ name: "rewards" }), lang === "ru" ? "Серии, тренировки, друзья — и чем поделиться" : "Seriyalar, mashqlar, doʻstlar")}
         {item("fire", lang === "ru" ? (me?.user?.motivation === false ? "Утренняя мотивация: выкл" : "Утренняя мотивация: вкл") : (me?.user?.motivation === false ? "Ertalabki motivatsiya: oʻchiq" : "Ertalabki motivatsiya: yoqiq"), async () => {
           const on = me?.user?.motivation === false;
