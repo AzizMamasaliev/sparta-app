@@ -48,6 +48,11 @@ const T = {
       ["Мои данные в безопасности?", "Мы храним только то, что нужно для плана: анкету, тренировки и питание. Тренер-партнёр видит прогресс, но не Ваш Telegram."],
     ],
     finalT: "Первая тренировка — сегодня", finalSub: "Анкета займёт минуту. Дальше — план, который ведёт Вас каждый день.",
+    vipT: "VIP: личный тренер в Вашем телефоне",
+    vipLead: "Живой тренер ведёт Вас лично: составляет программу и питание под Вашу цель, отвечает в чате и следит за результатом. Без поездок и записи — всё в приложении.",
+    vipPts: [["💬", "Чат с тренером", "Вопросы по технике, питанию и самочувствию — в любое время"], ["📋", "Программа под Вас", "Тренер собирает дни и упражнения, Вы запускаете их одной кнопкой"], ["🥗", "План питания", "Калории и БЖУ от тренера сразу становятся Вашими нормами"], ["✅", "Задания и контроль", "Шаги, вода, замеры — тренер видит прогресс и поправляет план"]],
+    vipCta: "Подключить VIP",
+    legal: ["Политика конфиденциальности", "Условия использования"],
     foot: "SPARTA — личный тренер в Telegram",
   },
   uz: {
@@ -90,6 +95,11 @@ const T = {
       ["Ma’lumotlarim xavfsizmi?", "Faqat reja uchun kerakli narsani saqlaymiz. Hamkor-murabbiy natijangizni koʻradi, lekin Telegram’ingizni emas."],
     ],
     finalT: "Birinchi mashgʻulot — bugun", finalSub: "Anketa bir daqiqa oladi. Keyin — har kuni sizni olib boradigan reja.",
+    vipT: "VIP: telefoningizdagi shaxsiy murabbiy",
+    vipLead: "Jonli murabbiy sizni shaxsan olib boradi: maqsadingizga mos dastur va ovqatlanish rejasini tuzadi, chatda javob beradi va natijani kuzatadi. Hammasi ilovada.",
+    vipPts: [["💬", "Murabbiy bilan chat", "Texnika, ovqatlanish va holat boʻyicha savollar — istalgan vaqtda"], ["📋", "Sizga mos dastur", "Murabbiy kun va mashqlarni tuzadi, siz bir tugma bilan boshlaysiz"], ["🥗", "Ovqatlanish rejasi", "Murabbiy belgilagan kaloriya va BJU darhol sizning me’yoringizga aylanadi"], ["✅", "Vazifalar va nazorat", "Qadamlar, suv, oʻlchovlar — murabbiy natijani koʻrib, rejani toʻgʻrilaydi"]],
+    vipCta: "VIP’ni ulash",
+    legal: ["Maxfiylik siyosati", "Foydalanish shartlari"],
     foot: "SPARTA — Telegram’dagi shaxsiy murabbiy",
   },
 };
@@ -99,6 +109,11 @@ export default function Landing() {
   const d = T[lang];
   const switchLang = (l: "ru" | "uz") => (setL(l), setLang(l));
   const ids = ["features", "pricing", "partners", "faq"];
+  const [doc, setDocState] = useState<"privacy" | "terms" | null>(location.hash === "#privacy" ? "privacy" : location.hash === "#terms" ? "terms" : null);
+  const setDoc = (k: "privacy" | "terms" | null) => {
+    setDocState(k);
+    history.replaceState(null, "", k ? "#" + k : location.pathname + location.search);
+  };
   return (
     <div className="lp">
       <header className="lp-nav">
@@ -164,6 +179,13 @@ export default function Landing() {
         <p className="lp-sub" style={{ margin: "20px 0 0" }}>{d.yearly}</p>
       </section>
 
+      <section id="vip" className="lp-sec lp-vip">
+        <h2>{d.vipT}</h2>
+        <p className="lp-sub">{d.vipLead}</p>
+        <div className="lp-feats">{d.vipPts.map(([i, h, p]) => <div key={h} className="lp-feat"><span>{i}</span><h3>{h}</h3><p>{p}</p></div>)}</div>
+        <div className="lp-ctas center" style={{ marginTop: 24 }}><a className="lp-btn" href={BOT} target="_blank" rel="noreferrer">👑 {d.vipCta}</a></div>
+      </section>
+
       <section id="partners" className="lp-sec lp-partner">
         <div>
           <h2>{d.partT}</h2>
@@ -187,7 +209,68 @@ export default function Landing() {
         </div>
       </section>
 
-      <footer className="lp-foot"><Shield size={22} /> {d.foot} · @Spartafit_bot · © 2026</footer>
+      <footer className="lp-foot">
+        <span><Shield size={22} /> {d.foot} · @Spartafit_bot · © 2026</span>
+        <span className="lp-legal"><a href="#privacy" onClick={(e) => (e.preventDefault(), setDoc("privacy"))}>{d.legal[0]}</a> · <a href="#terms" onClick={(e) => (e.preventDefault(), setDoc("terms"))}>{d.legal[1]}</a></span>
+      </footer>
+      {doc && <Legal kind={doc} lang={lang} onClose={() => setDoc(null)} />}
+    </div>
+  );
+}
+
+// --------------------------------------------------------------- legal pages (no company requisites until the ИП is registered)
+const LEGAL: Record<"ru" | "uz", Record<"privacy" | "terms", [string, [string, string][]]>> = {
+  ru: {
+    privacy: ["Политика конфиденциальности", [
+      ["Какие данные мы получаем", "Из Telegram: имя, фамилию, имя пользователя, язык и Telegram ID. Из анкеты и приложения: пол, год рождения, рост, вес, цель, уровень подготовки, ограничения по здоровью, которые Вы указали, тренировки, замеры, дневник питания и воды, переписку с тренером (для VIP)."],
+      ["Зачем", "Чтобы составлять программу и нормы питания, присылать напоминания, вести прогресс, подключать тренера и улучшать сервис. Мы не продаём и не передаём Ваши данные рекламным сетям."],
+      ["Кто видит данные", "Вы. Ваш тренер (только если Вы VIP-клиент или пришли по его ссылке) видит тренировки, вес, замеры и питание — но не Ваш Telegram-аккаунт и не контакты. Администраторы SPARTA — для поддержки и контроля качества."],
+      ["Где хранятся", "В защищённой облачной базе данных с шифрованием соединений. Ежедневно делается резервная копия, хранится 14 дней."],
+      ["Платежи", "Оплата проходит через Telegram или платёжную систему. Данные банковской карты SPARTA не получает и не хранит."],
+      ["Ваши права", "Вы можете изменить данные в профиле, отключить уведомления или попросить удалить аккаунт и все данные — напишите в бот @Spartafit_bot. Удаление выполняется в течение 7 дней."],
+      ["Изменения", "Если политика изменится, мы сообщим об этом в боте. Действующая версия всегда на этой странице. Редакция от 25.12.2026."],
+    ]],
+    terms: ["Условия использования", [
+      ["Сервис", "SPARTA — фитнес-приложение в Telegram и на сайте: программы тренировок, техника упражнений, расчёт питания, мотивация, а в тарифе VIP — сопровождение личного тренера."],
+      ["Здоровье", "Рекомендации SPARTA не являются медицинской консультацией. При заболеваниях, травмах, беременности, а также перед началом интенсивных тренировок проконсультируйтесь с врачом. Вы тренируетесь на свой риск и прекращаете упражнение при боли или плохом самочувствии."],
+      ["Тарифы и оплата", "Базовые функции бесплатны. Платные тарифы (Standard, Premium, VIP) открывают дополнительные возможности на оплаченный срок. Цены указаны на сайте и в приложении. Доступ включается автоматически после оплаты."],
+      ["VIP и тренеры", "Тренеры — независимые специалисты-партнёры SPARTA. Тренер отвечает в чате в разумные сроки; если тренер не устраивает или не отвечает, напишите в бот — мы назначим другого."],
+      ["Правила поведения", "Запрещено передавать доступ третьим лицам, оскорблять тренеров и других пользователей, рассылать рекламу и пытаться нарушить работу сервиса. При нарушениях доступ может быть ограничен."],
+      ["Ответственность", "Мы стараемся, чтобы сервис работал без перерывов, но не гарантируем отсутствие технических сбоев. Если из-за сбоя на нашей стороне Вы не могли пользоваться оплаченным тарифом, мы продлим его на это время."],
+      ["Контакты", "Вопросы и обращения — в бот @Spartafit_bot. Редакция от 25.12.2026."],
+    ]],
+  },
+  uz: {
+    privacy: ["Maxfiylik siyosati", [
+      ["Qanday ma’lumotlarni olamiz", "Telegram’dan: ism, familiya, foydalanuvchi nomi, til va Telegram ID. Anketa va ilovadan: jins, tugʻilgan yil, boʻy, vazn, maqsad, tayyorgarlik darajasi, siz koʻrsatgan sogʻliq cheklovlari, mashgʻulotlar, oʻlchovlar, ovqat va suv kundaligi, murabbiy bilan yozishmalar (VIP uchun)."],
+      ["Nima uchun", "Dastur va ovqatlanish me’yorlarini tuzish, eslatmalar yuborish, natijani kuzatish, murabbiyni ulash va xizmatni yaxshilash uchun. Ma’lumotlaringizni sotmaymiz va reklama tarmoqlariga bermaymiz."],
+      ["Ma’lumotlarni kim koʻradi", "Siz. Murabbiyingiz (faqat VIP boʻlsangiz yoki uning havolasi orqali kelgan boʻlsangiz) mashgʻulot, vazn, oʻlchov va ovqatlanishni koʻradi — Telegram akkauntingiz va kontaktlaringizni koʻrmaydi. SPARTA administratorlari — yordam va sifat nazorati uchun."],
+      ["Qayerda saqlanadi", "Himoyalangan bulutli ma’lumotlar bazasida, ulanishlar shifrlangan. Har kuni zaxira nusxa olinadi va 14 kun saqlanadi."],
+      ["Toʻlovlar", "Toʻlov Telegram yoki toʻlov tizimi orqali oʻtadi. SPARTA bank kartasi ma’lumotlarini olmaydi va saqlamaydi."],
+      ["Huquqlaringiz", "Profilda ma’lumotlarni oʻzgartirish, bildirishnomalarni oʻchirish yoki akkaunt va barcha ma’lumotlarni oʻchirishni soʻrash mumkin — @Spartafit_bot’ga yozing. Oʻchirish 7 kun ichida bajariladi."],
+      ["Oʻzgarishlar", "Siyosat oʻzgarsa, botda xabar beramiz. Amaldagi tahrir doim shu sahifada. 25.12.2026 tahriri."],
+    ]],
+    terms: ["Foydalanish shartlari", [
+      ["Xizmat", "SPARTA — Telegram va saytdagi fitnes ilova: mashgʻulot dasturlari, mashq texnikasi, ovqatlanish hisobi, motivatsiya, VIP tarifida esa shaxsiy murabbiy hamrohligi."],
+      ["Sogʻliq", "SPARTA tavsiyalari tibbiy maslahat emas. Kasallik, jarohat, homiladorlikda va intensiv mashgʻulotlardan oldin shifokor bilan maslahatlashing. Mashq qilish oʻz xavfingizga; ogʻriq yoki holsizlikda mashqni toʻxtating."],
+      ["Tariflar va toʻlov", "Asosiy funksiyalar bepul. Pullik tariflar (Standard, Premium, VIP) toʻlangan muddatga qoʻshimcha imkoniyatlarni ochadi. Narxlar sayt va ilovada koʻrsatilgan. Toʻlovdan keyin kirish avtomatik ochiladi."],
+      ["VIP va murabbiylar", "Murabbiylar — SPARTA hamkori boʻlgan mustaqil mutaxassislar. Murabbiy chatda maqbul muddatda javob beradi; murabbiy yoqmasa yoki javob bermasa, botga yozing — boshqasini tayinlaymiz."],
+      ["Xulq qoidalari", "Kirishni boshqalarga berish, murabbiy va foydalanuvchilarni haqorat qilish, reklama tarqatish va xizmat ishini buzishga urinish taqiqlanadi. Buzilganda kirish cheklanishi mumkin."],
+      ["Javobgarlik", "Xizmat uzluksiz ishlashiga harakat qilamiz, lekin texnik nosozliklar boʻlmasligini kafolatlay olmaymiz. Bizdagi nosozlik tufayli pullik tarifdan foydalana olmagan boʻlsangiz, shu vaqtga uzaytiramiz."],
+      ["Aloqa", "Savollar va murojaatlar — @Spartafit_bot. 25.12.2026 tahriri."],
+    ]],
+  },
+};
+
+function Legal({ kind, lang, onClose }: { kind: "privacy" | "terms"; lang: "ru" | "uz"; onClose: () => void }) {
+  const [title, items] = LEGAL[lang][kind];
+  return (
+    <div className="lp-modal" onClick={onClose}>
+      <article className="lp-doc" onClick={(e) => e.stopPropagation()}>
+        <button className="lp-x" onClick={onClose} aria-label="close">✕</button>
+        <h2>{title}</h2>
+        {items.map(([h, p]) => <section key={h}><h3>{h}</h3><p>{p}</p></section>)}
+      </article>
     </div>
   );
 }

@@ -33,8 +33,8 @@ const EVENT: Record<string, string> = {
 };
 const TIERS: [string, string, number][] = [["gym_trainer", "Тренер из зала", 50], ["blogger", "Фитнес-блогер", 60], ["big_blogger", "Крупный блогер", 70], ["vip", "VIP", 80]];
 
-type TabId = "overview" | "users" | "partners" | "sources" | "feedback" | "churn" | "errors";
-const TABS: [TabId, string][] = [["overview", "Обзор"], ["users", "Люди"], ["partners", "Партнёры"], ["sources", "Источники"], ["feedback", "Отзывы"], ["churn", "Отказы"], ["errors", "Ошибки"]];
+type TabId = "overview" | "users" | "partners" | "vip" | "sources" | "feedback" | "churn" | "errors" | "system";
+const TABS: [TabId, string][] = [["overview", "Обзор"], ["users", "Люди"], ["partners", "Партнёры"], ["vip", "VIP"], ["sources", "Источники"], ["feedback", "Отзывы"], ["churn", "Отказы"], ["errors", "Ошибки"], ["system", "Система"]];
 
 // Remember the tab and filters while the owner opens a user / partner card and comes back
 const st = { tab: "overview" as TabId, days: 7, filter: "all" };
@@ -69,6 +69,8 @@ export default function Admin() {
       {tab === "feedback" && <Feedback />}
       {tab === "churn" && <Churn />}
       {tab === "errors" && <Errors />}
+      {tab === "vip" && <VipBoard />}
+      {tab === "system" && <SystemTab />}
     </div>
   );
 }
@@ -772,5 +774,106 @@ function AdminCoach({ userId }: { userId: string }) {
         {!list.length && <p className="xs dim mt8">Пока нет тренеров-партнёров. Они появятся, когда тренер подключится через /partner.</p>}
       </div>
     </Section>
+  );
+}
+
+// ---------------------------------------------------------------------
+// VIP coaching board and system (backups)
+// ---------------------------------------------------------------------
+const SRC_VIP: Record<string, string> = { own: "свой клиент", chosen: "выбрал сам", auto: "по очереди", admin: "назначили Вы" };
+const agoH = (iso: string | null) => {
+  if (!iso) return "—";
+  const h = Math.round((Date.now() - new Date(iso).getTime()) / 3600_000);
+  return h < 1 ? "меньше часа" : h < 48 ? `${h} ч` : `${Math.round(h / 24)} дн`;
+};
+
+function VipBoard() {
+  const { data, error, refetch } = useQuery<Any>("/admin/vip", 30_000);
+  const coaches = useQuery<Any>("/admin/coaches", 60_000).data?.items ?? [];
+  if (error) return <div className="mt16"><ErrorBox onRetry={refetch} /></div>;
+  if (!data) return <div className="mt16"><Loading /></div>;
+  const late = data.assignments.filter((a: Any) => a.oldest && Date.now() - new Date(a.oldest).getTime() > 12 * 3600_000);
+  return (
+    <>
+      <div className="grid3 mt12">
+        <div className="kpi"><b>{data.assignments.length}</b><span>VIP с тренером</span></div>
+        <div className="kpi"><b style={{ color: data.no_coach.length ? "var(--gold)" : undefined }}>{data.no_coach.length}</b><span>VIP без тренера</span></div>
+        <div className="kpi"><b style={{ color: late.length ? "#e5675f" : undefined }}>{late.length}</b><span>ждут ответа &gt;12 ч</span></div>
+      </div>
+      {data.no_coach.length > 0 && (
+        <Section title="Без тренера — назначьте">
+          {data.no_coach.map((u: Any) => (
+            <button key={u.id} className="list-item" style={{ textAlign: "left" }} onClick={() => go({ name: "adminUser", id: u.id })}>
+              <span className="grow small">{u.name}</span><span className="xs dim">открыть →</span>
+            </button>
+          ))}
+        </Section>
+      )}
+      <Section title="Тренеры">
+        {coaches.length ? coaches.map((t: Any) => (
+          <div key={t.id} className="list-item">
+            <span className="grow small"><b>{t.name}</b>{t.city ? ` · ${t.city}` : ""}<span className="xs dim" style={{ display: "block" }}>{t.linked ? "кабинет подключён" : "не подключил кабинет"}{t.accepts_vip ? "" : " · не принимает новых"}</span></span>
+            <span className="tag">{t.load} / {t.vip_capacity}</span>
+          </div>
+        )) : <p className="small dim">Тренеров пока нет. Партнёр-тренер появляется после /partner в боте.</p>}
+      </Section>
+      <Section title="Пары клиент — тренер">
+        {data.assignments.length ? data.assignments.map((a: Any) => (
+          <button key={a.id} className="list-item" style={{ textAlign: "left" }} onClick={() => go({ name: "adminUser", id: a.client_id })}>
+            <span className="grow">
+              <b className="small">{a.client} → {a.coach}</b>
+              <span className="xs dim" style={{ display: "block" }}>{SRC_VIP[a.source] ?? a.source} · с {new Date(a.since).toLocaleDateString("ru-RU")} · сообщений {a.total} · планов {a.plans} · последнее {agoH(a.last)} назад</span>
+            </span>
+            {a.unread > 0 && <span className="tag" style={{ color: a.oldest && Date.now() - new Date(a.oldest).getTime() > 12 * 3600_000 ? "#e5675f" : undefined }}>ждёт {agoH(a.oldest)}</span>}
+          </button>
+        )) : <p className="small dim">Пока нет VIP-клиентов с тренером.</p>}
+      </Section>
+    </>
+  );
+}
+
+function SystemTab() {
+  const { data, error, refetch } = useQuery<Any>("/admin/backups", 60_000);
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    setBusy(true);
+    try {
+      const r = await api<Any>("POST", "/admin/backups/run");
+      toast(`✓ Копия создана: ${r.rows} записей`);
+      invalidate("/admin/backups");
+    } catch {
+      toast("Не удалось создать копию");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function download(name: string) {
+    try {
+      const r = await api<Any>("GET", `/admin/backups/${name}/link`);
+      window.open(r.url, "_blank");
+    } catch {
+      toast("Ссылка не создалась");
+    }
+  }
+  return (
+    <>
+      <div className="card mt12">
+        <b>Резервные копии базы</b>
+        <p className="xs muted mt4">Каждую ночь в 03:00 сохраняется полная копия данных (пользователи, подписки, тренировки, питание, партнёры, чаты). Хранятся последние 14 дней. Секреты (токен бота) в копию не попадают.</p>
+        <button className="btn gold sm mt8" disabled={busy} onClick={run}>{busy ? "Создаю…" : "Создать копию сейчас"}</button>
+      </div>
+      <Section title="Последние копии">
+        {error ? <ErrorBox onRetry={refetch} /> : !data ? <Loading /> : data.items.length ? data.items.map((b: Any) => (
+          <div key={b.name} className="list-item">
+            <span className="grow small">{b.name.slice(8, 10)}.{b.name.slice(5, 7)}.{b.name.slice(0, 4)} <span className="xs dim">· {(b.size / 1024).toFixed(0)} КБ</span></span>
+            <button className="xs" style={{ color: "var(--gold)" }} onClick={() => download(b.name)}>Скачать</button>
+          </div>
+        )) : <p className="small dim">Копий пока нет — первая появится сегодня ночью или по кнопке выше.</p>}
+      </Section>
+      <div className="card tight mt12">
+        <b className="small">Оповещения</b>
+        <p className="xs muted mt4">• Ошибки сервера — сводка в бот раз в час, если они были.<br />• VIP-клиент без ответа тренера 12 ч — напоминание тренеру; 24 ч — сообщение Вам.</p>
+      </div>
+    </>
   );
 }

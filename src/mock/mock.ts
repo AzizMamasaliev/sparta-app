@@ -503,6 +503,16 @@ route("POST", "/partner/vip/:cid/plans", () => ({ ok: true }));
 route("GET", "/admin/coaches", () => ({ items: [{ ...COACH, accepts_vip: true, vip_capacity: 15, is_active: true, linked: true, load: 2 }] }));
 route("GET", "/admin/users/:id/coach", () => ({ coach: { id: "t1", name: COACH.name, source: "own", since: now() } }));
 route("POST", "/admin/users/:id/coach", () => ({ ok: true }));
+route("GET", "/admin/vip", () => ({
+  assignments: [
+    { id: "a1", client_id: "c0", client: "Бахадыр", coach: COACH.name, source: "own", since: new Date(Date.now() - 9 * 864e5).toISOString(), unread: 0, oldest: null, last: new Date(Date.now() - 2 * 36e5).toISOString(), total: 34, plans: 3 },
+    { id: "a2", client_id: "c1", client: "Нилуфар", coach: COACH.name, source: "chosen", since: new Date(Date.now() - 3 * 864e5).toISOString(), unread: 2, oldest: new Date(Date.now() - 14 * 36e5).toISOString(), last: new Date(Date.now() - 14 * 36e5).toISOString(), total: 8, plans: 1 },
+  ],
+  no_coach: [{ id: "c3", name: "Jasur" }],
+}));
+route("GET", "/admin/backups", () => ({ items: [0, 1, 2].map((i) => { const d = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10); return { name: d + ".json.gz", size: 48200 - i * 900, created_at: d }; }) }));
+route("POST", "/admin/backups/run", () => ({ file: "x", rows: 412, bytes: 48000 }));
+route("POST", "/partner/coach-photo", () => ({ photo_url: null }));
 
 export async function mockApi(method: string, path: string, body: unknown) {
   await new Promise((r) => setTimeout(r, 120));

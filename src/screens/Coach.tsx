@@ -489,6 +489,28 @@ function CoachProfileSheet({ open, onClose, prof }: { open: boolean; onClose: ()
   const [accepts, setAccepts] = useState(prof.accepts_vip !== false);
   const [cap, setCap] = useState(prof.vip_capacity ?? 15);
   const [trainer, setTrainer] = useState(prof.kind === "trainer");
+  const [photo, setPhoto] = useState<string | null>(prof.photo_url ?? null);
+  const [upl, setUpl] = useState(false);
+  async function onFile(f: File | undefined) {
+    if (!f) return;
+    setUpl(true);
+    try {
+      const img = await createImageBitmap(f);
+      const k = Math.min(1, 512 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k);
+      c.height = Math.round(img.height * k);
+      c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+      const r = await api<Any>("POST", "/partner/coach-photo", { data: c.toDataURL("image/jpeg", 0.85) });
+      setPhoto(r.photo_url);
+      haptic.ok();
+      invalidate("/partner/");
+    } catch {
+      toast("Не удалось загрузить фото");
+    } finally {
+      setUpl(false);
+    }
+  }
   async function save() {
     try {
       await api("PATCH", "/partner/coach-profile", { bio, specialization: spec.split(",").map((x: string) => x.trim()).filter(Boolean), accepts_vip: accepts, vip_capacity: cap, ...(trainer ? { kind: "trainer" } : {}) });
@@ -503,6 +525,11 @@ function CoachProfileSheet({ open, onClose, prof }: { open: boolean; onClose: ()
     <Sheet open={open} onClose={onClose}>
       <h2>Профиль тренера</h2>
       <p className="xs dim">Его видят клиенты VIP, когда выбирают тренера.</p>
+      <label className="row mt12" style={{ gap: 12, cursor: "pointer" }}>
+        <div className="avatar" style={{ width: 64, height: 64 }}>{photo ? <img src={photo} alt="" /> : prof.name?.[0] ?? "?"}</div>
+        <span className="grow"><b className="small">{upl ? "Загружаю…" : photo ? "Сменить фото" : "Добавить фото"}</b><span className="xs dim" style={{ display: "block" }}>Фото с лицом повышает доверие клиентов</span></span>
+        <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => onFile(e.target.files?.[0])} />
+      </label>
       {prof.kind !== "trainer" && <label className="row mt12" style={{ gap: 8 }}><input type="checkbox" checked={trainer} onChange={(e) => setTrainer(e.target.checked)} /> <span className="small">Я тренер и веду VIP-клиентов</span></label>}
       <div className="field mt12"><label>О себе</label><textarea className="input" rows={4} value={bio} placeholder="Опыт, достижения, с кем работаю" onChange={(e) => setBio(e.target.value)} /></div>
       <div className="field mt8"><label>Специализация (через запятую)</label><input className="input" value={spec} placeholder="Похудение, Масса, Для женщин" onChange={(e) => setSpec(e.target.value)} /></div>

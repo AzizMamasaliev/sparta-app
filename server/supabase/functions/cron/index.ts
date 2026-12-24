@@ -3,6 +3,7 @@
 //   POST /cron?task=hourly   — expire subscriptions, workout reminders, trial-ending notices
 //   POST /cron?task=weekly   — Sunday 20:00: weekly reports + squad league results in groups
 import { autoAssignCoaches } from "../_shared/coach.ts";
+import { coachReplyReminders, dailyBackup, errorAlert } from "../_shared/ops.ts";
 import { db } from "../_shared/db.ts";
 import { json, nowTashkent, todayTashkent } from "../_shared/http.ts";
 import { t } from "../_shared/i18n.ts";
@@ -180,6 +181,26 @@ async function hourly() {
     console.error("coaching", e);
   }
 
+  // 4c) Trainers: unanswered VIP clients (daytime only)
+  let replies = { coach: 0, owner: 0 };
+  if (hour >= 9 && hour <= 21) {
+    try {
+      replies = await coachReplyReminders();
+    } catch (e) {
+      await logError("cron", e, { code: "coach_reminders" });
+    }
+  }
+
+  // 4d) Daily backup at 03:00 Tashkent
+  let backup: unknown = null;
+  if (hour === 3) {
+    try {
+      backup = await dailyBackup(todayTashkent());
+    } catch (e) {
+      await logError("cron", e, { code: "backup" });
+    }
+  }
+
   // 4b) Body measurements: Sundays at 11:00, if the last one is older than 14 days and we have not asked in 13 days
   let measure = 0;
   if (hour === 11 && weekday === 7) {
@@ -244,7 +265,14 @@ async function hourly() {
       }
     }
   }
-  return { expired, surveys, inactive, reminders, trials, streaks, digest, measure, coaches, motivation, outreach };
+  // last: alert admins about errors of the past hour (includes errors from the steps above)
+  let errors = 0;
+  try {
+    errors = await errorAlert();
+  } catch (e) {
+    console.error("errorAlert", e);
+  }
+  return { expired, surveys, inactive, reminders, trials, streaks, digest, measure, coaches, replies, backup, errors, motivation, outreach };
 }
 
 async function weekly() {

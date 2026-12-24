@@ -11,6 +11,7 @@ import { createStarsInvoiceLink, startTrial } from "../_shared/billing.ts";
 import { translit } from "../_shared/parse.ts";
 import { logError, track } from "../_shared/track.ts";
 import { activeAssignment, assignCoach, notifyMessage } from "../_shared/coach.ts";
+import { backupLink, backupList, dailyBackup } from "../_shared/ops.ts";
 
 const GOALS = ["lose", "gain", "tone", "health", "strength"] as const;
 const LEVELS = ["beginner", "intermediate", "advanced"] as const;
@@ -1012,6 +1013,58 @@ route("DELETE", "/partner/vip/plans/:id", async ({ user, params }) => {
 // ---------------------------------------------------------------------
 // Trainers & VIP: owner
 // ---------------------------------------------------------------------
+route("POST", "/partner/coach-photo", async ({ user, body }) => {
+  const p = await myCoachPartner(user.id);
+  const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(body.data ?? ""));
+  if (!m) throw new HttpError(422, "invalid_photo");
+  const bytes = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));
+  if (bytes.length > 1_000_000) throw new HttpError(413, "photo_too_big");
+  const sb = db();
+  const path = `${p.id}/${Date.now()}.${m[1] === "jpeg" ? "jpg" : m[1]}`;
+  const up = await sb.storage.from("coach-photos").upload(path, bytes, { contentType: `image/${m[1]}`, upsert: true });
+  if (up.error) throw new Error("photo upload: " + up.error.message);
+  const url = sb.storage.from("coach-photos").getPublicUrl(path).data.publicUrl;
+  const old = String(p.photo_url ?? "");
+  must(await sb.from("partners").update({ photo_url: url }).eq("id", p.id), "coach.photo");
+  const oldPath = old.split("/coach-photos/")[1];
+  if (oldPath) await sb.storage.from("coach-photos").remove([oldPath]).catch(() => {});
+  return { photo_url: url };
+});
+
+route("GET", "/admin/vip", async () => {
+  const sb = db();
+  const act = ((await sb.from("coach_assignments").select("id, client_id, coach_id, source, created_at, partners!inner(name), users!coach_assignments_client_id_fkey(first_name, last_name)").eq("status", "active").order("created_at", { ascending: false })).data ?? []) as Record<string, any>[];
+  const aids = act.map((a) => a.id);
+  const [msgs, plans, vipSubs] = await Promise.all([
+    aids.length ? sb.from("coach_messages").select("assignment_id, sender, created_at, read_at").in("assignment_id", aids).order("id", { ascending: false }).limit(2000) : Promise.resolve({ data: [] }),
+    aids.length ? sb.from("coach_plans").select("assignment_id, kind").in("assignment_id", aids) : Promise.resolve({ data: [] }),
+    sb.from("subscriptions").select("user_id, plan_id, current_period_end").eq("status", "active").like("plan_id", "individual%").gt("current_period_end", new Date().toISOString()),
+  ]);
+  const stat = new Map<string, { unread: number; oldest: string | null; last: string | null; total: number; plans: number }>();
+  for (const a of act) stat.set(a.id, { unread: 0, oldest: null, last: null, total: 0, plans: 0 });
+  for (const m of (msgs.data ?? []) as any[]) {
+    const x = stat.get(m.assignment_id)!;
+    x.total++;
+    if (!x.last) x.last = m.created_at;
+    if (m.sender === "client" && !m.read_at) { x.unread++; if (!x.oldest || m.created_at < x.oldest) x.oldest = m.created_at; }
+  }
+  for (const p of (plans.data ?? []) as any[]) stat.get(p.assignment_id)!.plans++;
+  const withCoach = new Set(act.map((a) => a.client_id));
+  const noCoachIds = [...new Set(((vipSubs.data ?? []) as any[]).map((s) => s.user_id))].filter((id) => !withCoach.has(id));
+  const noCoach = noCoachIds.length ? ((await sb.from("users").select("id, first_name, last_name").in("id", noCoachIds)).data ?? []) : [];
+  return {
+    assignments: act.map((a) => ({
+      id: a.id, client_id: a.client_id, client: [a.users?.first_name, a.users?.last_name].filter(Boolean).join(" ") || "—",
+      coach: a.partners.name, source: a.source, since: a.created_at, ...stat.get(a.id),
+    })),
+    no_coach: noCoach.map((u: any) => ({ id: u.id, name: [u.first_name, u.last_name].filter(Boolean).join(" ") || "—" })),
+  };
+}, true);
+
+route("GET", "/admin/backups", async () => ({ items: await backupList() }), true);
+route("POST", "/admin/backups/run", async () => dailyBackup(todayTashkent()), true);
+route("GET", "/admin/backups/:name/link", async ({ params }) => ({ url: await backupLink(params.name) }), true);
+
 route("GET", "/admin/coaches", async () => {
   const sb = db();
   const trainers = ((await sb.from("partners").select("id, name, city, accepts_vip, vip_capacity, user_id, is_active").eq("kind", "trainer").order("name")).data ?? []) as Record<string, any>[];
