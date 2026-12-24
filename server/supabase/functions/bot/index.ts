@@ -42,6 +42,7 @@ async function mainMenu(lang: Lang, startapp?: string) {
 async function onStart(msg: Update, param: string | undefined) {
   const { user, isNew } = await upsertTgUser(msg.from, param);
   if (!isNew) await track(user, "bot_start", { start: param ?? null });
+  if (param === "partner") return onPartnerStart(msg, user); // "Стать партнёром" button on the website
   if (param?.startsWith("pc_")) {
     // One-time invite: link this Telegram account to a partner record (trainer cabinet)
     const p = (await db().from("partners").update({ user_id: user.id, invite_token: null, linked_at: new Date().toISOString() })

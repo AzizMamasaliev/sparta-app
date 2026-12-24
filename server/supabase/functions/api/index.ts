@@ -1175,7 +1175,12 @@ Deno.serve(async (req) => {
     if (req.method === "POST" && path === "/web/login") {
       const tgUser = await verifyLoginWidget((await readJson(req)) as Record<string, unknown>, await botToken());
       if (!tgUser) throw new HttpError(401, "invalid_login");
-      const u = (await db().from("users").select("id, is_admin, first_name").eq("tg_id", tgUser.id).maybeSingle()).data;
+      let u = (await db().from("users").select("id, is_admin, first_name").eq("tg_id", tgUser.id).maybeSingle()).data;
+      // The web app (?mode=app) may create an account; the admin page only lets existing users in
+      if (!u && url.searchParams.get("mode") === "app") {
+        const created = (await upsertTgUser(tgUser, "src_web")).user;
+        u = { id: created.id, is_admin: created.is_admin, first_name: created.first_name };
+      }
       if (!u) throw new HttpError(403, "not_registered");
       await track({ id: u.id } as never, "web_login", { admin: !!u.is_admin });
       return json({ token: await signSession(tgUser.id, await botToken()), is_admin: !!u.is_admin, first_name: u.first_name });

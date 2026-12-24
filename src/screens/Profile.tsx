@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { WEB_APP, webLogout } from "../web";
 import { api, apiExt, ApiError, invalidate, MOCK, useQuery } from "../api";
 import { fmt, setLang, t, useLang, type Key } from "../i18n";
 import { displayName, rankInfo } from "../lib";
@@ -86,6 +87,7 @@ export default function Profile({ me }: { me: any }) {
           invalidate("/me");
           toast(on ? "💪" : "🔕");
         }, lang === "ru" ? "Фраза в боте каждое утро в 8:00" : "Har kuni 8:00 da botda")}
+        {WEB_APP && item("back", lang === "ru" ? "Выйти с сайта" : "Saytdan chiqish", webLogout)}
         {item("gift", t("invite"), () => shareText(refLink, lang === "uz" ? "SPARTA — Telegramdagi shaxsiy murabbiy. Men bilan birga shugʻullan! 💪" : "SPARTA — личный тренер в Telegram. Тренируйся со мной! 💪"), t("invite_d"))}
         {item("users", t("squads"), () => go({ name: "squads" }))}
         {item("ticket", t("promo"), () => setPromo(true))}
@@ -239,6 +241,7 @@ export function Paywall({ from }: { from: string }) {
     try {
       const { link } = await api<any>("POST", "/billing/stars-invoice", { plan_id: sel.id });
       const status = link.startsWith("mock://") ? "paid" : await openInvoice(link);
+      if (status === "pending") toast(lang === "ru" ? "Оплата откроется в Telegram. После оплаты вернитесь сюда" : "Toʻlov Telegram’da ochiladi. Toʻlovdan soʻng shu yerga qayting");
       if (status === "paid") {
         await new Promise((r) => setTimeout(r, 1500));
         await done(t("pw_ok"));

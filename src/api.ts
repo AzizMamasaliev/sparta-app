@@ -1,5 +1,5 @@
 import { initData, inTelegram } from "./tg";
-import { WEB_ADMIN, webSession, setWebSession } from "./web";
+import { DEMO, WEB, webSession, setWebSession } from "./web";
 
 type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
@@ -7,7 +7,7 @@ export const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ??
   "https://sofubxliyaorrordvssz.supabase.co/functions/v1/api";
 
 /** Browser preview (outside Telegram) or ?mock=1 → in-memory demo backend. */
-export const MOCK = (!inTelegram && !WEB_ADMIN) || new URLSearchParams(location.search).has("mock");
+export const MOCK = DEMO || new URLSearchParams(location.search).has("mock");
 
 /** Telegram initData inside Telegram, a signed web session in the browser admin. */
 function authHeaders(): Record<string, string> {
@@ -56,7 +56,7 @@ export async function api<T = any>(method: Method, path: string, body?: unknown)
         body: body === undefined || method === "GET" ? undefined : JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.status === 401 && WEB_ADMIN) {
+      if (res.status === 401 && WEB) {
         setWebSession(null);
         location.reload();
       }

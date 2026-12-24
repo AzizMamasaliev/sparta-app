@@ -41,7 +41,11 @@ export function setBack(handler: (() => void) | null) {
 
 export function openInvoice(link: string): Promise<"paid" | "cancelled" | "failed" | "pending"> {
   return new Promise((resolve) => {
-    if (!W?.openInvoice) return resolve("failed");
+    if (!W?.openInvoice) {
+      // Browser: the invoice link opens the Telegram app, where the payment is made
+      window.open(link, "_blank");
+      return resolve("pending");
+    }
     W.openInvoice(link, (status: any) => resolve(status));
   });
 }
