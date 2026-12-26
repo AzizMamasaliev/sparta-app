@@ -20,7 +20,7 @@ create extension if not exists pg_net;
 -- Every hour at :00 (Tashkent = UTC+5, also :00)
 select cron.schedule('sparta-hourly', '0 * * * *', $$
   select net.http_post(
-    url     := 'https://sofubxliyaorrordvssz.supabase.co/functions/v1/cron?task=hourly',
+    url     := 'https://qjbyzxdedskltoozolgr.supabase.co/functions/v1/cron?task=hourly',
     headers := jsonb_build_object('content-type', 'application/json',
                                   'x-cron-secret', (select value from public.app_secrets where key = 'cron')),
     body    := '{}'::jsonb,
@@ -31,7 +31,7 @@ $$);
 -- Sundays 20:00 Tashkent = 15:00 UTC
 select cron.schedule('sparta-weekly', '0 15 * * 0', $$
   select net.http_post(
-    url     := 'https://sofubxliyaorrordvssz.supabase.co/functions/v1/cron?task=weekly',
+    url     := 'https://qjbyzxdedskltoozolgr.supabase.co/functions/v1/cron?task=weekly',
     headers := jsonb_build_object('content-type', 'application/json',
                                   'x-cron-secret', (select value from public.app_secrets where key = 'cron')),
     body    := '{}'::jsonb,

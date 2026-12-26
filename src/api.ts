@@ -4,7 +4,7 @@ import { DEMO, WEB, webSession, setWebSession } from "./web";
 type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
 export const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ??
-  "https://sofubxliyaorrordvssz.supabase.co/functions/v1/api";
+  "https://qjbyzxdedskltoozolgr.supabase.co/functions/v1/api";
 
 /** Browser preview (outside Telegram) or ?mock=1 → in-memory demo backend. */
 export const MOCK = DEMO || new URLSearchParams(location.search).has("mock");
