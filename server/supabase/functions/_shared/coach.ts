@@ -4,7 +4,6 @@
 import { db } from "./db.ts";
 import { openAppButton, tg } from "./telegram.ts";
 import { track } from "./track.ts";
-import { adminChatIds } from "./admin.ts";
 
 type Row = Record<string, any>;
 
@@ -89,12 +88,8 @@ export async function autoAssignCoaches(): Promise<number> {
   for (const s of subs) {
     if (await activeAssignment(s.user_id)) continue;
     const free = await freeCoaches();
-    if (!free.length) {
-      for (const chat of await adminChatIds()) {
-        await tg("sendMessage", { chat_id: chat, text: "⚠️ VIP-клиент ждёт тренера больше суток, а свободных тренеров нет. Назначьте вручную: админка → Люди → карточка клиента." }).catch(() => {});
-      }
-      break;
-    }
+    // No free coach: no message to the owner (turned off at his request 26.12) — such clients are listed in admin → VIP.
+    if (!free.length) break;
     await assignCoach(s.user_id, free[0].id, "auto");
     n++;
   }
